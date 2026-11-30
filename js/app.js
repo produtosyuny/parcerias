@@ -1861,6 +1861,7 @@
       $("me-log").addEventListener("click", acaoRegistro_);
       $("g-pendentes").addEventListener("click", acaoRegistro_);
       $("g-agenda-lista").addEventListener("click", acaoRegistro_);
+      $("g-propostas").addEventListener("click", acaoRegistro_);
     }
 
     if (unsubMyEntries){ try{ unsubMyEntries(); }catch(e){} }
@@ -1871,6 +1872,7 @@
       renderMinhaAgenda_();
       renderMeAll();
       renderMeLog(myEntriesRaw);
+      renderMinhasPropostas_();
       avisarPropostasParadas_();
       // se o form estiver aberto numa Venda, mantém a lista de propostas em
       // aberto atualizada (ex.: uma proposta nova chegou de outra sessão)
@@ -2009,6 +2011,7 @@
     function erro(){ toast("Não foi possível salvar. Tente de novo."); }
     if (acao === "editar" && e) return entrarNoModoEdicao_(e);
     if (acao === "historico" && e) return abrirHistorico_(e, (logins[gid] || {}).nome || "");
+    if (acao === "virouvenda" && e && me && me.papel === "gerente") return prepararVendaDaProposta_(e, "");
     if (acao === "atualizar"){
       var w = b.parentNode;
       if (w.querySelector(".atualiza-box")) return;
@@ -2178,7 +2181,7 @@
           '</div></div>';
       }).join("");
     var j = abrirJanela_("Propostas sem atualização (" + lista.length + ")", corpo, {
-      rodape: '<button type="button" class="lnk" data-fechar>Responder depois</button>',
+      rodape: '<span class="hint janela-dica">Dá para atualizar depois em "Minhas propostas".</span><button type="button" class="lnk" data-fechar>Responder depois</button>',
       aoFechar: function(){ avisoPropostasFechado = true; }
     });
     var col = db.collection("registros/" + me.id + "/entries");
@@ -2220,6 +2223,39 @@
       }
     });
   }
+  // aba "Minhas propostas" do gerente
+  function renderMinhasPropostas_(){
+    if (!$("mp-abertas") || !me || me.papel !== "gerente") return;
+    var todos = myEntriesRaw, hoje = hojeISO_();
+    var vendaDe = {};
+    todos.forEach(function(v){ if (v.tipo === "Venda - Venda" && v.convertidaDeProposta) vendaDe[v.convertidaDeProposta] = v; });
+    var props = todos.filter(function(e){ return e.tipo === "Venda - Proposta"; });
+    var abertas = props.filter(function(e){ return propostaAberta_(e, todos); })
+      .sort(function(a,b){ return diasSemAtualizar_(b) - diasSemAtualizar_(a) || vgvNum_(b) - vgvNum_(a); });
+    var ganhas = props.filter(function(e){ return e.criadoEm && vendaDe[e.criadoEm]; })
+      .sort(function(a,b){ return (vendaDe[b.criadoEm].data || "").localeCompare(vendaDe[a.criadoEm].data || ""); });
+    var perdidas = props.filter(function(e){ return !(e.criadoEm && vendaDe[e.criadoEm]) && e.status === "Perdida"; })
+      .sort(function(a,b){ return (b.data || "").localeCompare(a.data || ""); });
+    var paradas = abertas.filter(function(e){ return diasSemAtualizar_(e) >= PRAZO_TRATATIVA; });
+    var soma = abertas.reduce(function(s, e){ return s + vgvNum_(e); }, 0);
+    var decididas = ganhas.length + perdidas.length;
+    $("g-tab-propostas").textContent = "Minhas propostas" + (paradas.length ? " (" + paradas.length + ")" : "");
+    $("mp-resumo").innerHTML =
+      statTile(abertas.length, "Em aberto") +
+      statTile(fmtBRLCurto_(soma), "Valor em aberto") +
+      statTile(paradas.length, "Paradas há " + PRAZO_TRATATIVA + "+ dias") +
+      statTile(decididas ? Math.round(ganhas.length / decididas * 100) + "%" : "—", "Ganhas entre as decididas (" + ganhas.length + " de " + decididas + ")");
+    $("mp-abertas").innerHTML = abertas.length ? abertas.map(function(e){
+      return registroRowHTML(e, { gid: me.id, podeEditar: true, virouVenda: true,
+        sub: "aberta há " + Math.max(0, diasEntre_(e.data, hoje)) + " dias · sem atualizar há " + diasSemAtualizar_(e) + " dias" });
+    }).join("") : '<p class="empty">Nenhuma proposta em aberto.</p>';
+    $("mp-ganhas").innerHTML = ganhas.length ? ganhas.map(function(e){
+      var v = vendaDe[e.criadoEm];
+      return registroRowHTML(e, { gid: me.id, sub: "venda em " + fmtDM(v.data) + " · " + Math.max(0, diasEntre_(e.data, v.data)) + " dias depois da proposta" });
+    }).join("") : '<p class="empty">Nenhuma proposta ligada a uma venda ainda.</p>';
+    $("mp-perdidas").innerHTML = perdidas.length ? perdidas.map(function(e){ return registroRowHTML(e, { gid: me.id, podeEditar: true }); }).join("") : '<p class="empty">Nenhuma proposta perdida.</p>';
+  }
+
   // abre o formulário já como Venda ligada a esta proposta, pro gerente só conferir e salvar
   function prepararVendaDaProposta_(e, texto){
     if (editando) sairDoModoEdicao_();
@@ -2250,19 +2286,22 @@
       (e.parceiro ? " · " + renderEscaped(e.parceiro) : "") + (typeof e.vgv === "number" && e.vgv ? " · " + fmtBRLCurto_(e.vgv) : "");
     var base = ' data-gid="' + renderEscaped(o.gid || "") + '" data-id="' + renderEscaped(e.criadoEm || "") + '"';
     var acoes = [];
+    var propAberta = e.tipo === "Venda - Proposta" && propostaAberta_(e, (me && me.papel === "gerente") ? myEntriesRaw : (entriesByGerente[o.gid] || []));
     if (aConfirmar_(e) && o.podeEditar){
       acoes.push('<button type="button" class="lnk ok" data-acao="aconteceu"' + base + '>Aconteceu</button>');
       acoes.push('<button type="button" class="lnk" data-acao="naoaconteceu"' + base + '>Não aconteceu</button>');
     }
-    if (e.tipo === "Venda - Proposta" && e.status !== "Perdida" && o.podeEditar) acoes.push('<button type="button" class="lnk ok" data-acao="atualizar"' + base + '>Atualizar</button>');
-    if (e.tipo === "Venda - Proposta" && e.status !== "Perdida" && o.podeEditar) acoes.push('<button type="button" class="lnk" data-acao="perdida"' + base + '>Perdida</button>');
+    if (propAberta && o.podeEditar) acoes.push('<button type="button" class="lnk ok" data-acao="atualizar"' + base + '>Atualizar</button>');
+    if (propAberta && o.virouVenda) acoes.push('<button type="button" class="lnk" data-acao="virouvenda"' + base + '>Virou venda</button>');
+    if (propAberta && o.podeEditar) acoes.push('<button type="button" class="lnk" data-acao="perdida"' + base + '>Perdida</button>');
     if (e.tipo === "Venda - Proposta" && e.status === "Perdida" && o.podeEditar) acoes.push('<button type="button" class="lnk" data-acao="reabrir"' + base + '>Reabrir</button>');
     if (o.podeEditar) acoes.push('<button type="button" class="lnk" data-acao="editar"' + base + '>Editar</button>');
     if (o.podeExcluir && e.criadoEm) acoes.push('<button type="button" class="lnk perigo" data-acao="excluir"' + base + '>Excluir</button>');
     return '<div class="log-row"><div class="d">' + d + '</div><div class="t">' +
-      (o.who ? '<span class="who">' + renderEscaped(o.who) + '</span> · ' : '') + label + ' ' + statusTagHTML_(e) + gpTagHTML_(e) +
+      (o.who ? '<span class="who">' + renderEscaped(o.who) + '</span> · ' : '') + label + ' ' + (e.tipo === "Venda - Proposta" && !propAberta && e.status !== "Perdida" ? '<span class="st st-ganha">virou venda</span>' : statusTagHTML_(e)) + gpTagHTML_(e) +
+      (o.sub ? '<div class="sub-nomes">' + o.sub + '</div>' : '') +
       (e.motivo ? '<div class="sub-nomes">Motivo: ' + renderEscaped(e.motivo) + '</div>' : '') +
-      (e.tipo === "Venda - Proposta" ? '<div class="trat-linha">' + tratativaHTML_(e, { gid: o.gid, aberta: e.status !== "Perdida" }) + '</div>' : '') +
+      (e.tipo === "Venda - Proposta" ? '<div class="trat-linha">' + tratativaHTML_(e, { gid: o.gid, aberta: propAberta }) + '</div>' : '') +
       (e.gpObs && me && me.papel === "diretor" ? '<div class="sub-nomes gp-obs">GP: ' + renderEscaped(e.gpObs) + '</div>' : '') +
       (acoes.length ? '<div class="acoes">' + acoes.join("") + '</div>' : '') + '</div></div>';
   }

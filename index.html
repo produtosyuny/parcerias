@@ -19,7 +19,7 @@
 <!-- Satoshi (títulos) vem do CDN oficial da fonte, com DM Sans como alternativa
      automática caso o CDN não carregue — ver var(--titulo) em css/styles.css. -->
 <link rel="stylesheet" href="https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700&display=swap">
-<link rel="stylesheet" href="css/styles.css?v=20261130b">
+<link rel="stylesheet" href="css/styles.css?v=20261130c">
 </head>
 <body>
 
@@ -95,6 +95,7 @@
         </div>
         <button class="tab" data-tab="g-novo" aria-selected="true">Novo registro</button>
         <button class="tab" data-tab="g-agenda" aria-selected="false">Minha agenda</button>
+        <button class="tab" data-tab="g-propostas" aria-selected="false" id="g-tab-propostas">Minhas propostas</button>
         <button class="tab" data-tab="g-numeros" aria-selected="false">Meus números</button>
         <button class="tab" data-tab="g-historico" aria-selected="false">Meu histórico</button>
         <button class="tab" data-tab="g-corretores" aria-selected="false">Meus corretores</button>
@@ -171,6 +172,26 @@
             <button class="btn" type="submit" id="f-submit">Registrar</button>
             <button class="btn secondary" type="button" id="f-cancelar-edicao" hidden style="margin-top:8px">Cancelar edição</button>
           </form>
+        </div>
+      </section>
+
+      <section id="g-propostas" hidden>
+        <div class="card">
+          <h2>Minhas propostas</h2>
+          <p class="hint">Atualize cada proposta aberta pelo menos uma vez por semana. Com 7 dias sem atualização ela aparece como parada para a diretoria.</p>
+          <div class="stat-grid" id="mp-resumo"></div>
+        </div>
+        <div class="card">
+          <h2>Em aberto</h2>
+          <div id="mp-abertas"></div>
+        </div>
+        <div class="card">
+          <h2>Viraram venda</h2>
+          <div id="mp-ganhas"></div>
+        </div>
+        <div class="card">
+          <h2>Perdidas</h2>
+          <div id="mp-perdidas"></div>
         </div>
       </section>
 
@@ -672,12 +693,12 @@
 <!-- Antes era js/db-local.js (guardava tudo só no navegador). Agora o Painel
      fala com a planilha Google Sheets via Apps Script — veja o README. Se
      quiser voltar a testar sem a planilha, troque esta linha de volta para
-     <script src="js/db-local.js?v=20261130b"></script>. -->
-<script src="js/instalar.js?v=20261130b"></script>
-<script src="js/db-sheets.js?v=20261130b"></script>
+     <script src="js/db-local.js?v=20261130c"></script>. -->
+<script src="js/instalar.js?v=20261130c"></script>
+<script src="js/db-sheets.js?v=20261130c"></script>
 <!-- html2canvas: biblioteca pra tirar "print" da tela em código, usada só pelo
      botão "Exportar imagem" (ver exportarAbaComoImagem em js/app.js). -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
-<script src="js/app.js?v=20261130b"></script>
+<script src="js/app.js?v=20261130c"></script>
 </body>
 </html>

@@ -488,3 +488,5 @@ body.com-janela{overflow:hidden}
 .gpr-tab th, .gpr-tab td{padding:9px 5px; font-size:12.5px}
 .gpr-tab th{font-size:10px}
 .gpr-tab td.txt{min-width:0}
+.janela-dica{margin:0 10px 0 0; display:inline}
+.st-ganha{background:var(--green-soft); color:var(--green)}
