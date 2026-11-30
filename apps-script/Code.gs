@@ -2,6 +2,14 @@
  * Code.gs — ponte entre o Painel de Parcerias (site) e esta planilha.
  * Versão 2 (24/11/2026): login seguro, status dos registros, editar/excluir,
  * proposta perdida, coluna de unidade e meta de VGV.
+ * Versão 2.1 (29/11/2026): acesso de Gerente de Produto (papel "gp").
+ *   - Na aba Login, coluna E = produtos do GP, separados por vírgula
+ *     (ex.: "Esquina, Uapé, 155, 177"). O Diretor preenche isso pelo Painel.
+ *   - O GP só recebe visitas e treinos no stand dos produtos dele, SEM a
+ *     observação do gerente e sem valores. Ele marca o que aconteceu e pode
+ *     escrever uma observação dele.
+ *   - A validação do GP fica nas colunas Q, R e S da aba Registro e só é
+ *     entregue ao Diretor. O gerente nunca recebe esses campos.
  *
  * COMO ATUALIZAR (a URL continua a mesma):
  *   1. Planilha "registro_parcerias" > Extensões > Apps Script.
@@ -33,6 +41,11 @@ var SHEET_METAS = "Metas";
 // A..P — L = proposta convertida; M = status; N = motivo; O = unidade; P = editado em
 var REGISTRO_LAST_COL = 16;
 var CAB_NOVAS = ["Status", "Motivo", "Unidade", "Editado em"]; // M..P
+var COLS_GP = 19; // Q = validação do GP · R = observação do GP · S = quem validou e quando
+var CAB_GP = ["Validação GP", "Obs GP", "Validado por"];
+var COL_ATUALIZ = 20; // T = histórico de tratativas da proposta, uma linha por atualização: "aaaa-mm-dd hh:mm · Nome · texto"
+var CAB_ATUALIZ = "Atualizações da proposta";
+var VALIDACOES_GP = { ok: 1, acompanhou: 1, sozinho: 1, naoteve: 1 };
 
 var SESSAO_DIAS = 30;
 var MAX_ERROS = 5;
@@ -49,7 +62,9 @@ function doGet(e) {
     if (p.action === "listLogins") return listLoginsPublico_();   // só nomes e papéis (pro login)
     var u = exigirSessao_(p.sess);
     if (p.action === "me") return { id: u.id, nome: u.nome, papel: u.papel };
-    if (p.action === "listEntries") return listEntries_(podeVer_(u, p.gerenteId));
+    if (p.action === "listEntriesGP") return listEntriesGP_(u);
+    if (u.papel === "gp") falha_("proibido", "Gerente de Produto só vê a própria lista");
+    if (p.action === "listEntries") return listEntries_(podeVer_(u, p.gerenteId), u.papel === "diretor");
     if (p.action === "getMetas") return getMetas_();
     if (p.action === "listCorretores") return listCorretores_(u.papel === "diretor" ? p.gerenteId : u.id);
     return { error: "unknown action" };
@@ -63,9 +78,12 @@ function doPost(e) {
     if (b.action === "setupDiretor") return setupDiretor_(b.senha);
     var u = exigirSessao_(b.sess);
     if (b.action === "logout") return logout_(b.sess);
+    if (b.action === "validarGP") return validarGP_(u, b.gerenteId, b.id, b.valor, b.obs);
+    if (u.papel === "gp") falha_("proibido", "Gerente de Produto só valida");
     if (b.action === "addEntry") return addEntry_(podeVer_(u, b.gerenteId), b.entry);
     if (b.action === "updateEntry") return updateEntry_(podeVer_(u, b.gerenteId), b.id, b.patch, u);
     if (b.action === "deleteEntry") return deleteEntry_(podeVer_(u, b.gerenteId), b.id);
+    if (b.action === "atualizarProposta") return atualizarProposta_(podeVer_(u, b.gerenteId), b.id, b.texto, u);
     exigirDiretor_(u);
     if (b.action === "setLogin") return setLogin_(b.id, b.data);
     if (b.action === "updateLogin") return updateLogin_(b.id, b.patch);
@@ -140,6 +158,7 @@ function exigirSessao_(token) {
 function exigirDiretor_(u) { if (u.papel !== "diretor") falha_("proibido", "só o Diretor"); }
 function podeVer_(u, gerenteId) {
   if (u.papel === "diretor") return String(gerenteId || "");
+  if (u.papel !== "gerente") falha_("proibido", "acesso só de leitura");
   if (String(gerenteId) !== String(u.id)) falha_("proibido", "gerente só acessa os próprios registros");
   return u.id;
 }
@@ -187,11 +206,15 @@ function listLogins_() {
   var sh = ss_().getSheetByName(SHEET_LOGIN);
   var lastRow = sh.getLastRow();
   if (lastRow < 2) return [];
-  return sh.getRange(2, 1, lastRow - 1, 4).getValues()
+  return sh.getRange(2, 1, lastRow - 1, 5).getValues()
     .filter(function (r) { return r[0]; })
-    .map(function (r) { return { id: String(r[0]), nome: String(r[1] || ""), papel: String(r[3] || "") }; });
+    .map(function (r) {
+      var l = { id: String(r[0]), nome: String(r[1] || ""), papel: String(r[3] || "") };
+      if (l.papel === "gp") l.produtos = String(r[4] || "").split(",").map(function (x) { return x.trim(); }).filter(String);
+      return l;
+    });
 }
-function listLoginsPublico_() { return listLogins_(); } // sem senha — de propósito
+function listLoginsPublico_() { return listLogins_(); } // sem senha — de propósito (produtos do GP não são segredo)
 function acharLogin_(id) {
   var l = listLogins_().filter(function (x) { return x.id === String(id); });
   return l[0] || null;
@@ -210,6 +233,7 @@ function setLogin_(id, data) {
   if (row === -1) row = Math.max(2, sh.getLastRow() + 1);
   var senhaG = data.senha ? novaSenhaGuardada_(data.senha) : (row <= sh.getLastRow() ? sh.getRange(row, 3).getValue() : "");
   sh.getRange(row, 1, 1, 4).setValues([[id, data.nome, senhaG, data.papel || "gerente"]]);
+  sh.getRange(row, 5).setValue(data.papel === "gp" ? produtosTexto_(data.produtos) : "");
   if (data.senha) derrubarSessoes_(id);
   return { ok: true };
 }
@@ -222,8 +246,13 @@ function updateLogin_(id, patch) {
   var papel = patch && patch.papel ? patch.papel : cur[3];
   var senhaG = patch && patch.senha ? novaSenhaGuardada_(patch.senha) : cur[2];
   sh.getRange(row, 1, 1, 4).setValues([[id, nome, senhaG, papel]]);
+  if (patch && patch.produtos !== undefined) sh.getRange(row, 5).setValue(produtosTexto_(patch.produtos));
   if (patch && patch.senha) derrubarSessoes_(id);
   return { ok: true };
+}
+function produtosTexto_(p) {
+  if (Array.isArray(p)) return p.map(function (x) { return String(x).trim(); }).filter(String).join(", ");
+  return String(p || "");
 }
 function deleteLogin_(id, u) {
   if (String(id) === String(u.id)) falha_("proibido", "o Diretor não pode remover a si mesmo");
@@ -242,6 +271,10 @@ function abaRegistro_() {
   if (sh.getMaxColumns() < REGISTRO_LAST_COL) sh.insertColumnsAfter(sh.getMaxColumns(), REGISTRO_LAST_COL - sh.getMaxColumns());
   var cab = sh.getRange(1, 13, 1, 4).getValues()[0];
   if (cab.join("") === "") sh.getRange(1, 13, 1, 4).setValues([CAB_NOVAS]);
+  if (sh.getMaxColumns() < COLS_GP) sh.insertColumnsAfter(sh.getMaxColumns(), COLS_GP - sh.getMaxColumns());
+  if (sh.getRange(1, 17, 1, 3).getValues()[0].join("") === "") sh.getRange(1, 17, 1, 3).setValues([CAB_GP]);
+  if (sh.getMaxColumns() < COL_ATUALIZ) sh.insertColumnsAfter(sh.getMaxColumns(), COL_ATUALIZ - sh.getMaxColumns());
+  if (sh.getRange(1, COL_ATUALIZ).getValue() === "") sh.getRange(1, COL_ATUALIZ).setValue(CAB_ATUALIZ);
   return sh;
 }
 function proximaLinhaVazia_(sh) {
@@ -321,11 +354,11 @@ function isDateValue_(v) {
   return !!v && Object.prototype.toString.call(v) === "[object Date]" && !isNaN(v.getTime());
 }
 // gerenteId vazio (só o Diretor chega aqui assim) = todos os gerentes de uma vez
-function listEntries_(gerenteId) {
+function listEntries_(gerenteId, comGP) {
   var sh = abaRegistro_();
   var last = sh.getLastRow();
   if (last < 2) return [];
-  var rows = sh.getRange(2, 1, last - 1, REGISTRO_LAST_COL).getValues();
+  var rows = sh.getRange(2, 1, last - 1, COL_ATUALIZ).getValues();
   var tz = ss_().getSpreadsheetTimeZone();
   var out = [];
   rows.forEach(function (r) {
@@ -343,9 +376,83 @@ function listEntries_(gerenteId) {
     if (r[12]) e.status = String(r[12]);
     if (r[13]) e.motivo = String(r[13]);
     if (r[14]) e.unidade = String(r[14]);
+    if (r[19]) e.atualizacoes = lerAtualizacoes_(r[19]);
+    if (comGP && r[16]) { e.gpValidacao = String(r[16]); e.gpObs = String(r[17] || ""); e.gpQuem = String(r[18] || ""); }
     out.push(e);
   });
   return out;
+}
+
+/* =================== Tratativas da proposta =================== */
+
+function lerAtualizacoes_(txt) {
+  return String(txt || "").split("\n").map(function (l) {
+    var p = l.split(" · ");
+    if (p.length < 3) return null;
+    return { em: p[0], por: p[1], texto: p.slice(2).join(" · ") };
+  }).filter(function (x) { return x && x.texto; });
+}
+// acrescenta uma linha no histórico — nunca apaga as anteriores
+function atualizarProposta_(gerenteId, criadoEm, texto, u) {
+  texto = String(texto || "").replace(/\s+/g, " ").trim().slice(0, 500);
+  if (texto.length < 3) falha_("dados", "escreva a atualização");
+  var lock = LockService.getScriptLock(); lock.waitLock(10000);
+  try {
+    var sh = abaRegistro_();
+    var row = acharLinhaRegistro_(sh, gerenteId, criadoEm);
+    if (row === -1) falha_("dados", "registro não encontrado");
+    if (String(sh.getRange(row, 5).getValue()) !== "Venda - Proposta") falha_("dados", "só proposta tem atualização");
+    var tz = ss_().getSpreadsheetTimeZone();
+    var linha = Utilities.formatDate(new Date(), tz, "yyyy-MM-dd HH:mm") + " · " + u.nome + " · " + texto;
+    var cel = sh.getRange(row, COL_ATUALIZ), atual = String(cel.getValue() || "");
+    cel.setValue(atual ? atual + "\n" + linha : linha);
+    sh.getRange(row, 16).setValue(new Date().toISOString() + " · " + u.nome);
+    return { ok: true };
+  } finally { lock.releaseLock(); }
+}
+
+/* =================== Gerente de Produto (GP) =================== */
+
+function gpVe_(tipo) { return pilarDoTipo_(tipo) === "Visitas" || tipo === "Treinamento - Em Stand"; }
+// visitas e treinos no stand dos produtos do GP — sem observação do gerente, sem valores
+function listEntriesGP_(u) {
+  if (u.papel !== "gp") falha_("proibido", "só Gerente de Produto");
+  var meus = {};
+  (acharLogin_(u.id).produtos || []).forEach(function (p) { meus[normalizeNome_(p)] = true; });
+  var sh = abaRegistro_();
+  var last = sh.getLastRow();
+  if (last < 2) return [];
+  var rows = sh.getRange(2, 1, last - 1, COLS_GP).getValues();
+  var tz = ss_().getSpreadsheetTimeZone();
+  var out = [];
+  rows.forEach(function (r) {
+    if (!r[9] || !meus[normalizeNome_(r[3])] || !gpVe_(String(r[4]))) return;
+    var d = r[0];
+    out.push({
+      gerenteId: String(r[9]), gerenteNome: String(r[1] || ""),
+      data: isDateValue_(d) ? Utilities.formatDate(d, tz, "yyyy-MM-dd") : String(d || ""),
+      tipo: String(r[4] || ""), estoque: String(r[3] || ""), parceiro: String(r[5] || ""),
+      unidade: String(r[14] || ""), status: String(r[12] || ""), criadoEm: String(r[10] || ""),
+      gpValidacao: String(r[16] || ""), gpObs: String(r[17] || "")
+    });
+  });
+  return out;
+}
+function validarGP_(u, gerenteId, criadoEm, valor, obs) {
+  if (u.papel !== "gp") falha_("proibido", "só Gerente de Produto");
+  valor = String(valor || "");
+  if (valor && !VALIDACOES_GP[valor]) falha_("dados", "opção inválida");
+  var lock = LockService.getScriptLock(); lock.waitLock(10000);
+  try {
+    var sh = abaRegistro_();
+    var row = acharLinhaRegistro_(sh, gerenteId, criadoEm);
+    if (row === -1) falha_("dados", "registro não encontrado");
+    var linha = sh.getRange(row, 1, 1, 5).getValues()[0];
+    var meus = (acharLogin_(u.id).produtos || []).map(normalizeNome_);
+    if (meus.indexOf(normalizeNome_(linha[3])) === -1 || !gpVe_(String(linha[4]))) falha_("proibido", "fora dos produtos do GP");
+    sh.getRange(row, 17, 1, 3).setValues([[valor, String(obs || "").slice(0, 1000), valor || obs ? u.nome + " · " + new Date().toISOString() : ""]]);
+    return { ok: true };
+  } finally { lock.releaseLock(); }
 }
 
 /* =================== Corretores (Portal) =================== */

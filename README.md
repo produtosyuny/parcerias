@@ -282,3 +282,16 @@ continua dentro de `js/app.js`/`index.html` por enquanto.
 - **Portal:** a coluna P da planilha de cadastros guarda por qual link o corretor chegou; aparece na aba Corretores.
 
 Passo a passo de instalação: `COMO-SUBIR.md`.
+
+## v2.1 — acesso de Gerente de Produto (29/11/2026)
+- Novo tipo de acesso "Gerente de Produto (GP)", criado na aba Gerentes com os produtos dele.
+- O GP vê só visitas e treinos no stand dos produtos dele — sem observação do gerente, sem valores, sem propostas/vendas — e responde: aconteceu com o gerente / acompanhei junto / atendi sozinho / não aconteceu + observação opcional. Sem prazo.
+- A resposta do GP não muda nenhum número. Só a diretoria vê (etiqueta nos registros, card no Individual, alerta no Resumo). O gerente não vê.
+- Planilha Registro ganha as colunas Q (Validação GP), R (Obs GP), S (Validado por); aba Login usa a coluna E (produtos do GP). Criadas sozinhas.
+- Conserto: "Minha senha de Diretor" gravava no login errado.
+
+## v2.2 — tratativas da proposta (30/11/2026)
+- Proposta ganha histórico de atualizações (coluna T da aba Registro, criada sozinha). Nada se apaga; a observação original continua.
+- Pipeline (aba Propostas) mostra a última tratativa embaixo de cada proposta, a coluna "Sem atualizar" e a etiqueta "parada há Xd" a partir de 7 dias. "histórico (n)" abre a linha do tempo.
+- Gerente: botão "Atualizar" em cada proposta aberta. Proposta sem atualização há 7 dias ou mais abre um aviso quando ele entra: Segue em negociação (texto obrigatório) / Virou venda (abre o formulário já ligado à proposta) / Perdida (motivo). "Responder depois" fecha até a próxima vez que ele abrir o painel.
+- E-mail de segunda: tabela de propostas em aberto com "Última tratativa" e "Sem atualizar".

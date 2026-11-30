@@ -49,10 +49,19 @@ function lerRegistros_() {
       convertidaDe: String(r[11] || "").trim(),
       status: String(r[12] || "").trim(),
       motivo: String(r[13] || "").trim(),
-      unidade: String(r[14] || "").trim()
+      unidade: String(r[14] || "").trim(),
+      atualiz: ultimaAtualizacao_(r[19])
     });
   }
   return out;
+}
+// coluna T: uma linha por atualização, "aaaa-mm-dd hh:mm · Nome · texto" — pega a última
+function ultimaAtualizacao_(cel) {
+  var linhas = String(cel || "").split("\n").filter(function (l) { return l.split(" · ").length >= 3; });
+  if (!linhas.length) return null;
+  var p = linhas[linhas.length - 1].split(" · ");
+  var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(p[0]);
+  return { data: m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : null, texto: p.slice(2).join(" · ") };
 }
 function paraData_(v) {
   if (v instanceof Date) return new Date(v.getFullYear(), v.getMonth(), v.getDate());
@@ -132,6 +141,7 @@ function delta_(a, b) {
   if (p === 0) return ' <span style="color:#6f6659">(estável)</span>';
   return ' <span style="color:' + (p > 0 ? "#176b43" : "#a8402c") + '">(' + (p > 0 ? "▲" : "▼") + " " + Math.abs(p) + "%)</span>";
 }
+function esc_(t) { return String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
 function tabela_(cab, linhas) {
   var th = cab.map(function (c, i) { return '<th style="text-align:' + (i ? "right" : "left") + ';padding:6px 8px;border-bottom:2px solid #e2d9cc;font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#86622f">' + c + "</th>"; }).join("");
   var tr = linhas.map(function (l) {
@@ -196,8 +206,17 @@ function montarSemanal_() {
     .sort(function (a, b) { return a.data - b.data; });
   if (abertas.length) {
     var soma = abertas.reduce(function (s, e) { return s + e.vgv; }, 0);
-    corpo += h3_("Propostas em aberto · " + brl_(soma)) + tabela_(["Data", "Gerente", "Produto", "Unid.", "Parceiro", "Valor", "Aberta há"],
-      abertas.map(function (e) { return [dm_(e.data), e.gerente, e.estoque, e.unidade || "—", e.parceiro || "—", brl_(e.vgv), Math.max(0, Math.round((hoje - e.data) / 864e5)) + " dias"]; }));
+    var paradas = 0;
+    corpo += h3_("Propostas em aberto · " + brl_(soma)) + tabela_(["Data", "Gerente", "Produto", "Unid.", "Parceiro", "Valor", "Aberta há", "Última tratativa", "Sem atualizar"],
+      abertas.map(function (e) {
+        var u = e.atualiz && e.atualiz.data ? e.atualiz : null;
+        var semAt = Math.max(0, Math.round((hoje - (u ? u.data : e.data)) / 864e5));
+        if (semAt >= 7) paradas++;
+        var trat = u ? esc_(u.texto) + " (" + dm_(u.data) + ")" : (e.obs ? esc_(e.obs) + " (obs. da proposta)" : "—");
+        return [dm_(e.data), e.gerente, e.estoque, esc_(e.unidade || "—"), esc_(e.parceiro || "—"), brl_(e.vgv), Math.max(0, Math.round((hoje - e.data) / 864e5)) + " dias",
+          trat, semAt >= 7 ? '<b style="color:#a8402c">' + semAt + " dias</b>" : semAt + " dias"];
+      }));
+    if (paradas) corpo += '<p style="color:#a8402c">' + paradas + (paradas > 1 ? " propostas paradas" : " proposta parada") + " há 7 dias ou mais sem atualização.</p>";
   }
 
   // quem ficou parado na semana

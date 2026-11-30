@@ -4,13 +4,22 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Painel de Parcerias</title>
+<!-- app instalável (tela inicial do celular) -->
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1a1612">
+<link rel="icon" type="image/png" href="assets/icons/favicon-64.png">
+<link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Parcerias">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap">
 <!-- Satoshi (títulos) vem do CDN oficial da fonte, com DM Sans como alternativa
      automática caso o CDN não carregue — ver var(--titulo) em css/styles.css. -->
 <link rel="stylesheet" href="https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700&display=swap">
-<link rel="stylesheet" href="css/styles.css?v=20261124e">
+<link rel="stylesheet" href="css/styles.css?v=20261130a">
 </head>
 <body>
 
@@ -67,6 +76,12 @@
         <input type="password" id="login-senha" placeholder="Sua senha">
         <button class="btn" id="login-btn">Entrar</button>
         <p class="hint" id="login-error" style="color:var(--red)" hidden>Nome ou senha incorretos.</p>
+      </div>
+      <div class="card card-instalar" id="instalar-card" hidden>
+        <h2>Instale o app no celular</h2>
+        <p class="hint" id="instalar-txt">Fica com ícone na tela inicial e abre em tela cheia, sem navegador.</p>
+        <button class="btn secondary" id="instalar-btn" hidden>Instalar app</button>
+        <div id="instalar-passos" class="hint"></div>
       </div>
     </div>
 
@@ -231,6 +246,17 @@
           <div class="corretor-list" id="g-corretores-list"></div>
         </div>
       </section>
+    </div>
+
+    <!-- ===== GERENTE DE PRODUTO VIEW ===== -->
+    <div id="view-gp" hidden>
+      <div class="card">
+        <h2>Visitas e treinos nos seus produtos</h2>
+        <p class="hint">Seus produtos: <strong id="gp-produtos-txt"></strong>. Para cada registro dos gerentes de Parcerias, diga o que aconteceu. Não tem prazo, e você pode mudar a resposta depois. Só a diretoria de Parcerias vê o que você responde.</p>
+        <div class="gp-filtros" id="gp-filtros"></div>
+        <select id="gp-produto" hidden style="margin-top:10px"></select>
+      </div>
+      <div id="gp-lista"></div>
     </div>
 
     <!-- ===== DIRETOR VIEW ===== -->
@@ -434,6 +460,12 @@
           <div class="stat-grid" id="i-corretores-resumo"></div>
           <button class="btn secondary btn-sm" id="i-ver-corretores-btn" style="margin-top:12px">Ver lista completa</button>
         </div>
+
+        <div class="card" id="i-gp-card" hidden>
+          <h2>O que os Gerentes de Produto disseram</h2>
+          <p class="hint">Visitas e treinos no stand, já passados, em produtos que têm GP com acesso. Conta o período escolhido acima.</p>
+          <div id="i-gp"></div>
+        </div>
       </section>
 
       <section id="d-produtos" hidden>
@@ -467,6 +499,7 @@
         </div>
         <div class="card">
           <h2>Abertas</h2>
+          <p class="hint">"Última tratativa" é a atualização mais recente do gerente (sem nenhuma, vale a observação da proposta). Sem atualizar há 7 dias ou mais, o painel cobra o gerente toda vez que ele abre.</p>
           <div class="table-wrap" id="pp-abertas"></div>
         </div>
         <div class="card">
@@ -553,16 +586,26 @@
 
       <section id="d-gerentes" hidden>
         <div class="card">
-          <h2>Adicionar gerente</h2>
-          <p class="hint">Crie o login (nome + senha) de cada gerente. Eles usam só isso para entrar. Trocar a senha de alguém derruba o acesso dele em todos os aparelhos na hora.</p>
+          <h2>Adicionar acesso</h2>
+          <p class="hint">Crie o login (nome + senha). Eles usam só isso para entrar. Trocar a senha de alguém derruba o acesso dele em todos os aparelhos na hora.<br>
+          <strong>Gerente de Produto</strong> vê só as visitas e treinos no stand dos produtos marcados (sem observação do gerente e sem valores) e diz se aconteceram. Ele não registra nada e não vê números.</p>
+          <label for="ng-papel">Tipo de acesso</label>
+          <select id="ng-papel">
+            <option value="gerente">Gerente de Parcerias</option>
+            <option value="gp">Gerente de Produto (GP)</option>
+          </select>
+          <div id="ng-produtos-wrap" hidden>
+            <label>Produtos dele</label>
+            <div id="ng-produtos" class="chk-grade"></div>
+          </div>
           <label for="ng-nome">Nome</label>
-          <input id="ng-nome" placeholder="Nome do gerente">
+          <input id="ng-nome" placeholder="Nome">
           <label for="ng-senha">Senha</label>
           <input type="password" id="ng-senha" placeholder="Senha de acesso">
           <button class="btn" id="ng-save">Adicionar gerente</button>
         </div>
         <div class="card">
-          <h2>Gerentes cadastrados</h2>
+          <h2>Acessos cadastrados</h2>
           <div id="gerentes-list"></div>
         </div>
         <div class="card">
@@ -584,11 +627,12 @@
 <!-- Antes era js/db-local.js (guardava tudo só no navegador). Agora o Painel
      fala com a planilha Google Sheets via Apps Script — veja o README. Se
      quiser voltar a testar sem a planilha, troque esta linha de volta para
-     <script src="js/db-local.js?v=20261124e"></script>. -->
-<script src="js/db-sheets.js?v=20261124e"></script>
+     <script src="js/db-local.js?v=20261130a"></script>. -->
+<script src="js/instalar.js?v=20261130a"></script>
+<script src="js/db-sheets.js?v=20261130a"></script>
 <!-- html2canvas: biblioteca pra tirar "print" da tela em código, usada só pelo
      botão "Exportar imagem" (ver exportarAbaComoImagem em js/app.js). -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
-<script src="js/app.js?v=20261124e"></script>
+<script src="js/app.js?v=20261130a"></script>
 </body>
 </html>

@@ -116,6 +116,16 @@
             delete c[achou];
             saveStore(store); notifyCollection(path); resolve({ ok: true });
           });
+        },
+        atualizar: function (criadoEm, texto) {
+          return new Promise(function (resolve, reject) {
+            var c = getColl(path), achou = null;
+            Object.keys(c).forEach(function (id) { if (c[id] && c[id].criadoEm === criadoEm) achou = id; });
+            if (!achou) return reject(new Error("registro não encontrado"));
+            var d = new Date(), p = function (n) { return String(n).padStart(2, "0"); };
+            (c[achou].atualizacoes = c[achou].atualizacoes || []).push({ em: d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + " " + p(d.getHours()) + ":" + p(d.getMinutes()), por: "teste", texto: texto });
+            saveStore(store); notifyCollection(path); resolve({ ok: true });
+          });
         }
       };
     }

@@ -123,6 +123,19 @@
       return { onSnapshot: pollerC.onSnapshot };
     }
 
+    // Gerente de Produto: visitas e treinos no stand dos produtos dele (o
+    // servidor filtra e não manda observação do gerente nem valores)
+    if (path === "gp/entries") {
+      var pollerGP = makePoller(function () { return apiGet("listEntriesGP"); },
+        function (l) { return listaDocs(l, "g"); }, true);
+      return {
+        onSnapshot: pollerGP.onSnapshot,
+        validar: function (gerenteId, criadoEm, valor, obs) {
+          return apiPost("validarGP", { gerenteId: gerenteId, id: criadoEm, valor: valor, obs: obs });
+        }
+      };
+    }
+
     var m = path.match(/^registros\/(.+)\/entries$/);
     if (m) {
       var gerenteId = m[1];
@@ -132,7 +145,8 @@
         onSnapshot: poller2.onSnapshot,
         add: function (entry) { return apiPost("addEntry", { gerenteId: gerenteId, entry: entry }).then(function () { return { id: "new" }; }); },
         update: function (criadoEm, patch) { return apiPost("updateEntry", { gerenteId: gerenteId, id: criadoEm, patch: patch }); },
-        remove: function (criadoEm) { return apiPost("deleteEntry", { gerenteId: gerenteId, id: criadoEm }); }
+        remove: function (criadoEm) { return apiPost("deleteEntry", { gerenteId: gerenteId, id: criadoEm }); },
+        atualizar: function (criadoEm, texto) { return apiPost("atualizarProposta", { gerenteId: gerenteId, id: criadoEm, texto: texto }); }
       };
     }
 

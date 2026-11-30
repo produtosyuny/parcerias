@@ -776,6 +776,20 @@
       }
     });
 
+    // validação dos GPs: atendeu sozinho / não aconteceu no período
+    var mapaGP = produtosComGP_();
+    ids.forEach(function(id){
+      var lst = filterEntries(entriesByGerente[id] || [], bounds, "", true).filter(function(e){ return gpCobre_(e, mapaGP); });
+      var soz = lst.filter(function(e){ return e.gpValidacao === "sozinho"; }).length;
+      var nao = lst.filter(function(e){ return e.gpValidacao === "naoteve"; }).length;
+      if (soz || nao){
+        var partes = [];
+        if (nao) partes.push(nao + (nao > 1 ? " registros que o GP diz que não aconteceram" : " registro que o GP diz que não aconteceu"));
+        if (soz) partes.push(soz + (soz > 1 ? " atendimentos que o GP fez sozinho" : " atendimento que o GP fez sozinho"));
+        alertas.push({ gerente: (logins[id] || {}).nome || id, texto: partes.join(" e ") + " (ver Individual)." });
+      }
+    });
+
     return {
       bounds: bounds, totals: totals, totalsPrev: totalsPrev,
       produtoDestaque: produtoRank[0] || null,
@@ -1019,6 +1033,8 @@
       $("i-week").innerHTML = '<p class="hint" style="margin-bottom:8px">Semana de ' + fmtRange(wbI) + '</p>' + weekRowsHTML(computeWeek(entries, wbI), metas);
     }
 
+    renderGPIndividual_(filterEntries(entries, bounds, "", true), nome);
+
     $("i-kpi-title").textContent = "Totais de " + nome + " — " + periodLabel(iState);
     $("i-kpi").innerHTML =
       statTileComMedia(t.visitas, "Visitas", fmtMedia_(media.visitas)) +
@@ -1134,7 +1150,11 @@
       }).join("") + (opts.extraTd ? '<td class="acao-cel">' + opts.extraTd(r) + '</td>' : '') + '</tr>';
     }
     wrap.innerHTML = '<table class="prod-table lista-table"><thead><tr>' + th + '</tr></thead><tbody>' +
-      lista.map(function(r){ return tr(r, opts.rowCls ? opts.rowCls(r) : ""); }).join("") +
+      lista.map(function(r){
+        var sub = opts.subRow ? opts.subRow(r) : "";
+        return tr(r, (opts.rowCls ? opts.rowCls(r) : "") + (sub ? " com-sub" : "")) +
+          (sub ? '<tr class="sub-linha"><td colspan="' + (cols.length + (opts.extraTd ? 1 : 0)) + '">' + sub + '</td></tr>' : '');
+      }).join("") +
       (opts.total ? tr(opts.total, "is-total") : "") + '</tbody></table>';
     if (!wrap.dataset.ordWired){
       wrap.dataset.ordWired = "1";
@@ -1401,7 +1421,7 @@
       }
 
       hide($("view-setup")); hide($("view-login"));
-      $("role-badge").hidden = false; $("logout-btn").hidden = false; $("export-img-btn").hidden = false;
+      $("role-badge").hidden = false; $("logout-btn").hidden = false; $("export-img-btn").hidden = !!(me && me.papel === "gp");
 
       if (me.id !== enteredAs){
         enteredAs = me.id;
@@ -1419,6 +1439,8 @@
   }
 
   function fazerLogout_(){
+    if (unsubGP){ try{ unsubGP(); }catch(e){} unsubGP = null; }
+    gpEntries = [];
     if (unsubMyEntries){ try{ unsubMyEntries(); }catch(e){} unsubMyEntries = null; }
     if (unsubMyCorretores){ try{ unsubMyCorretores(); }catch(e){} unsubMyCorretores = null; }
     if (unsubCorretoresAll){ try{ unsubCorretoresAll(); }catch(e){} unsubCorretoresAll = null; }
@@ -1488,11 +1510,18 @@
       var senha = $("ng-senha").value;
       if (!nome || !senha){ toast("Preencha nome e senha."); return; }
       var id = uniqueId(slugify(nome));
+      var papel = $("ng-papel") ? $("ng-papel").value : "gerente";
+      var dados = { nome: nome, senha: senha, papel: papel };
+      if (papel === "gp"){
+        dados.produtos = Array.prototype.map.call(document.querySelectorAll("#ng-produtos input:checked"), function(c){ return c.value; });
+        if (!dados.produtos.length){ toast("Marque os produtos do Gerente de Produto."); return; }
+      }
       $("ng-save").disabled = true;
-      db.doc("login/" + id).set({ nome: nome, senha: senha, papel: "gerente" }).then(function(){
+      db.doc("login/" + id).set(dados).then(function(){
         $("ng-nome").value = ""; $("ng-senha").value = "";
+        document.querySelectorAll("#ng-produtos input:checked").forEach(function(c){ c.checked = false; });
         $("ng-save").disabled = false;
-        toast("Gerente adicionado.");
+        toast(papel === "gp" ? "Gerente de Produto adicionado." : "Gerente adicionado.");
       }).catch(function(){
         toast("Não foi possível adicionar.");
         $("ng-save").disabled = false;
@@ -1502,13 +1531,33 @@
     $("dp-save").addEventListener("click", function(){
       var val = $("dp-newpass").value;
       if (!val){ toast("Digite a nova senha."); return; }
-      db.doc("login/diretor").update({ senha: val }).then(function(){
+      db.doc("login/" + me.id).update({ senha: val }).then(function(){
         $("dp-newpass").value = "";
         toast("Senha do Diretor atualizada.");
       }).catch(function(){ toast("Não foi possível atualizar."); });
     });
 
+    if ($("ng-papel")){
+      var montarProdutos = function(){
+        $("ng-produtos").innerHTML = (CONFIG.estoques || []).filter(function(n){ return !ESTOQUE_SO_SE_TIVER[n]; }).map(function(n){
+          return '<label class="chk-linha"><input type="checkbox" value="' + renderEscaped(n) + '"> ' + renderEscaped(n) + '</label>';
+        }).join("");
+      };
+      montarProdutos();
+      $("ng-papel").addEventListener("change", function(){
+        $("ng-produtos-wrap").hidden = $("ng-papel").value !== "gp";
+        $("ng-save").textContent = $("ng-papel").value === "gp" ? "Adicionar Gerente de Produto" : "Adicionar gerente";
+      });
+    }
     $("gerentes-list").addEventListener("click", function(ev){
+      var prodId = ev.target.getAttribute("data-salvaprod");
+      if (prodId){
+        var marcados = Array.prototype.map.call(document.querySelectorAll('[data-prod-de="' + prodId + '"] input:checked'), function(c){ return c.value; });
+        if (!marcados.length){ toast("Marque pelo menos um produto."); return; }
+        db.doc("login/" + prodId).update({ produtos: marcados }).then(function(){ toast("Produtos atualizados."); })
+          .catch(function(){ toast("Não foi possível salvar."); });
+        return;
+      }
       var removeId = ev.target.getAttribute("data-remove");
       var setId = ev.target.getAttribute("data-setpass");
       if (removeId){
@@ -1609,21 +1658,21 @@
   function watchLogins_apply(){
     var ids = Object.keys(logins);
     if (!ids.length){
-      hide($("view-login")); hide($("view-gerente")); hide($("view-diretor"));
+      hide($("view-login")); hide($("view-gerente")); hide($("view-diretor")); hide($("view-gp"));
       $("role-badge").hidden = true; $("logout-btn").hidden = true; $("export-img-btn").hidden = true;
       show($("view-setup"));
       return;
     }
     if (!me){
       enteredAs = null;
-      hide($("view-setup")); hide($("view-gerente")); hide($("view-diretor"));
+      hide($("view-setup")); hide($("view-gerente")); hide($("view-diretor")); hide($("view-gp"));
       $("role-badge").hidden = true; $("logout-btn").hidden = true; $("export-img-btn").hidden = true;
       populateLoginSelect();
       show($("view-login"));
       return;
     }
     hide($("view-setup")); hide($("view-login"));
-    $("role-badge").hidden = false; $("logout-btn").hidden = false; $("export-img-btn").hidden = false;
+    $("role-badge").hidden = false; $("logout-btn").hidden = false; $("export-img-btn").hidden = me.papel === "gp";
     if (me.id !== enteredAs){
       enteredAs = me.id;
       enterApp();
@@ -1634,6 +1683,7 @@
       populateCorretoresFiltro();
       watchCorretoresAll();
     }
+    if (me.papel === "gp" && gpEntries.length) renderGPView_();
   }
 
   // ---------- entering a role ----------
@@ -1644,6 +1694,15 @@
     return s.toUpperCase();
   }
   function enterApp(){
+    if (me.papel === "gp"){
+      $("role-badge").textContent = "Gerente de Produto";
+      $("hdr-sub").textContent = me.nome;
+      hide($("view-diretor")); hide($("view-gerente")); show($("view-gp"));
+      $("export-img-btn").hidden = true;
+      enterGPView_();
+      return;
+    }
+    hide($("view-gp"));
     if (me.papel === "diretor"){
       $("role-badge").textContent = "Diretor";
       $("hdr-sub").textContent = "Visão consolidada do time";
@@ -1812,6 +1871,7 @@
       renderMinhaAgenda_();
       renderMeAll();
       renderMeLog(myEntriesRaw);
+      avisarPropostasParadas_();
       // se o form estiver aberto numa Venda, mantém a lista de propostas em
       // aberto atualizada (ex.: uma proposta nova chegou de outra sessão)
       if ($("f-tipo").value === "Venda - Venda") populateConversaoSelect_();
@@ -1948,6 +2008,22 @@
     function feito(msg){ return function(){ toast(msg); }; }
     function erro(){ toast("Não foi possível salvar. Tente de novo."); }
     if (acao === "editar" && e) return entrarNoModoEdicao_(e);
+    if (acao === "historico" && e) return abrirHistorico_(e, (logins[gid] || {}).nome || "");
+    if (acao === "atualizar"){
+      var w = b.parentNode;
+      if (w.querySelector(".atualiza-box")) return;
+      var bx = document.createElement("div"); bx.className = "perda-box atualiza-box";
+      bx.innerHTML = '<textarea rows="2" placeholder="Em que pé está a negociação?"></textarea><button type="button" class="btn btn-sm atualiza-ok">Salvar atualização</button>';
+      w.appendChild(bx);
+      bx.querySelector("textarea").focus();
+      bx.querySelector(".atualiza-ok").addEventListener("click", function(){
+        var t = bx.querySelector("textarea").value.trim();
+        if (t.length < 3){ toast("Escreva a atualização."); return; }
+        this.disabled = true;
+        col.atualizar(id, t).then(feito("Atualização salva.")).catch(erro);
+      });
+      return;
+    }
     if (acao === "excluir"){
       if (b.getAttribute("data-confirma") !== "1"){
         b.setAttribute("data-confirma", "1"); b.textContent = "Confirmar exclusão";
@@ -1982,6 +2058,189 @@
     var cls = { "Agendado": "st-agendado", "Cancelado": "st-cancelado", "Perdida": "st-perdida", "Em negociação": "st-negociacao" }[st];
     return cls ? '<span class="st ' + cls + '">' + renderEscaped(st.toLowerCase()) + '</span>' : "";
   }
+  // ---------- validação do Gerente de Produto (só a diretoria vê) ----------
+  var GP_OPCOES = [
+    { v: "ok", label: "Aconteceu, com o gerente de Parcerias", curto: "GP confirmou", cls: "gp-ok" },
+    { v: "acompanhou", label: "Aconteceu, e eu acompanhei junto", curto: "GP acompanhou", cls: "gp-ok" },
+    { v: "sozinho", label: "Aconteceu, mas eu atendi sozinho", curto: "GP atendeu sozinho", cls: "gp-alerta" },
+    { v: "naoteve", label: "Não aconteceu", curto: "GP: não aconteceu", cls: "gp-critico" }
+  ];
+  function gpOpcao_(v){ return GP_OPCOES.filter(function(o){ return o.v === v; })[0] || null; }
+  // registros que algum GP cobre (produto de algum GP + visita ou treino no stand)
+  function produtosComGP_(){
+    var m = {};
+    Object.keys(logins).forEach(function(id){
+      var l = logins[id] || {};
+      if (l.papel === "gp") (l.produtos || []).forEach(function(p){ var k = normProd_(p); m[k] = (m[k] || []).concat([l.nome || id]); });
+    });
+    return m;
+  }
+  function normProd_(s){ return String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim(); }
+  function gpCobre_(e, mapa){
+    return !!(mapa[normProd_(e.estoque)] && (TIPOS_PILAR(e.tipo) === "Visitas" || e.tipo === "Treinamento - Em Stand"));
+  }
+  function gpTagHTML_(e){
+    if (!me || me.papel !== "diretor" || !e.gpValidacao) return "";
+    var o = gpOpcao_(e.gpValidacao);
+    if (!o) return "";
+    return ' <span class="st ' + o.cls + '" title="' + renderEscaped((e.gpQuem || "") + (e.gpObs ? " — " + e.gpObs : "")) + '">' + renderEscaped(o.curto) + '</span>';
+  }
+
+  // ---------- tratativas da proposta ----------
+  // Cada atualização do gerente vira uma linha de histórico (nada se apaga).
+  // A proposta sempre mostra a última; sem nenhuma, vale a observação original.
+  var PRAZO_TRATATIVA = 7;
+  function propostaAberta_(e, lista){
+    if (e.tipo !== "Venda - Proposta" || e.status === "Perdida" || !e.criadoEm) return false;
+    return !(lista || []).some(function(v){ return v.tipo === "Venda - Venda" && v.convertidaDeProposta === e.criadoEm; });
+  }
+  function historicoTratativas_(e){
+    var h = [];
+    if (e.observacao) h.push({ dia: e.data, texto: e.observacao, por: "", original: true });
+    (e.atualizacoes || []).forEach(function(a){ h.push({ dia: String(a.em || "").slice(0, 10), hora: String(a.em || "").slice(11, 16), texto: a.texto, por: a.por }); });
+    return h;
+  }
+  function ultimaTratativa_(e){ var h = historicoTratativas_(e); return h.length ? h[h.length - 1] : null; }
+  // dias desde a última atualização (ou desde a proposta, se nunca atualizou)
+  function diasSemAtualizar_(e){
+    var a = e.atualizacoes || [];
+    var base = a.length ? String(a[a.length - 1].em).slice(0, 10) : e.data;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(base)) base = e.data;
+    var d = diasEntre_(base, hojeISO_());
+    return isNaN(d) ? 0 : Math.max(0, d);
+  }
+  function tratativaHTML_(e, o){
+    o = o || {};
+    var u = ultimaTratativa_(e), h = historicoTratativas_(e);
+    var dias = diasSemAtualizar_(e), aberta = o.aberta;
+    var tag = aberta && dias >= PRAZO_TRATATIVA ? ' <span class="st st-parada">parada há ' + dias + 'd</span>' : '';
+    if (!u) return '<span class="sub-nomes">sem observação</span>' + tag;
+    return '<div class="tratativa">' + renderEscaped(u.texto) + '</div>' +
+      '<div class="sub-nomes">' + (u.original ? 'obs. da proposta · ' : '') + fmtDM(u.dia) + tag +
+      ((e.atualizacoes || []).length && o.gid ? ' · <button type="button" class="lnk" data-acao="historico" data-gid="' + renderEscaped(o.gid) + '" data-id="' + renderEscaped(e.criadoEm) + '">histórico (' + h.length + ')</button>' : '') + '</div>';
+  }
+  // janela simples (histórico e aviso de proposta parada)
+  function abrirJanela_(titulo, corpoHTML, opts){
+    opts = opts || {};
+    fecharJanela_();
+    var fundo = document.createElement("div");
+    fundo.className = "janela-fundo"; fundo.id = "janela";
+    fundo.innerHTML = '<div class="janela" role="dialog" aria-modal="true"><div class="janela-cab"><h2>' + renderEscaped(titulo) + '</h2>' +
+      '<button type="button" class="janela-x" aria-label="Fechar">×</button></div><div class="janela-corpo">' + corpoHTML + '</div>' +
+      (opts.rodape ? '<div class="janela-rodape">' + opts.rodape + '</div>' : '') + '</div>';
+    document.body.appendChild(fundo);
+    document.body.classList.add("com-janela");
+    fundo.addEventListener("click", function(ev){
+      if (ev.target === fundo || (ev.target.closest && ev.target.closest(".janela-x, [data-fechar]"))){ fecharJanela_(); if (opts.aoFechar) opts.aoFechar(); }
+    });
+    return fundo;
+  }
+  function fecharJanela_(){
+    var j = $("janela");
+    if (j) j.parentNode.removeChild(j);
+    document.body.classList.remove("com-janela");
+  }
+  function abrirHistorico_(e, quem){
+    var h = historicoTratativas_(e);
+    abrirJanela_("Tratativas da proposta",
+      '<p class="hint">' + renderEscaped([quem, fmtDM(e.data), e.estoque, unidadeDe_(e) ? "unid. " + unidadeDe_(e) : "", e.parceiro].filter(Boolean).join(" · ")) +
+      (typeof e.vgv === "number" ? " · " + fmtBRLCurto_(e.vgv) : "") + '</p>' +
+      '<div class="linha-tempo">' + h.slice().reverse().map(function(x){
+        return '<div class="lt-item"><div class="lt-data">' + fmtDM(x.dia) + (x.hora ? ' ' + x.hora : '') + (x.original ? ' · proposta' : '') + '</div>' +
+          '<div>' + renderEscaped(x.texto) + '</div></div>';
+      }).join("") + '</div>');
+  }
+
+  // aviso pro gerente: proposta em aberto sem atualização há 7 dias ou mais.
+  // Fechar sem responder vale até recarregar o painel — aí volta.
+  var avisoPropostasFechado = false;
+  function propostasParadas_(){
+    return myEntriesRaw.filter(function(e){ return propostaAberta_(e, myEntriesRaw) && diasSemAtualizar_(e) >= PRAZO_TRATATIVA; })
+      .sort(function(a,b){ return diasSemAtualizar_(b) - diasSemAtualizar_(a); });
+  }
+  function avisarPropostasParadas_(){
+    if (!me || me.papel !== "gerente" || avisoPropostasFechado || $("janela")) return;
+    var lista = propostasParadas_();
+    if (!lista.length) return;
+    var corpo = '<p class="hint">Estas propostas estão há ' + PRAZO_TRATATIVA + ' dias ou mais sem atualização. Conte em que pé está cada uma.</p>' +
+      lista.map(function(e){
+        var u = ultimaTratativa_(e), un = unidadeDe_(e);
+        return '<div class="parada" data-id="' + renderEscaped(e.criadoEm) + '">' +
+          '<div class="gp-cab"><strong>' + fmtDM(e.data) + '</strong> · ' + renderEscaped(e.estoque || "—") + (un ? ' · unid. ' + renderEscaped(un) : '') +
+          (typeof e.vgv === "number" ? ' · ' + fmtBRLCurto_(e.vgv) : '') + '</div>' +
+          '<div class="gp-linha">' + renderEscaped(e.parceiro || "—") + ' · <strong>sem atualizar há ' + diasSemAtualizar_(e) + ' dias</strong></div>' +
+          (u ? '<div class="sub-nomes">Última: ' + renderEscaped(u.texto) + ' (' + fmtDM(u.dia) + ')</div>' : '') +
+          '<textarea rows="2" placeholder="Em que pé está? (ex.: cliente aguardando aprovação do crédito)"></textarea>' +
+          '<div class="parada-acoes">' +
+            '<button type="button" class="btn btn-sm" data-par="segue">Segue em negociação</button>' +
+            '<button type="button" class="btn secondary btn-sm" data-par="venda">Virou venda</button>' +
+            '<button type="button" class="btn secondary btn-sm" data-par="perdida">Perdida</button>' +
+          '</div></div>';
+      }).join("");
+    var j = abrirJanela_("Propostas sem atualização (" + lista.length + ")", corpo, {
+      rodape: '<button type="button" class="lnk" data-fechar>Responder depois</button>',
+      aoFechar: function(){ avisoPropostasFechado = true; }
+    });
+    var col = db.collection("registros/" + me.id + "/entries");
+    j.addEventListener("click", function(ev){
+      var b = ev.target.closest ? ev.target.closest("[data-par]") : null;
+      if (!b) return;
+      var card = b.closest(".parada"), id = card.getAttribute("data-id");
+      var e = myEntriesRaw.filter(function(x){ return x.criadoEm === id; })[0];
+      var texto = card.querySelector("textarea").value.trim();
+      var acao = b.getAttribute("data-par");
+      function resolvido(msg){
+        card.parentNode.removeChild(card); toast(msg);
+        if (!j.querySelector(".parada")){ fecharJanela_(); avisoPropostasFechado = true; }
+      }
+      function erro(){ b.disabled = false; toast("Não foi possível salvar. Tente de novo."); }
+      if (acao === "segue"){
+        if (texto.length < 3){ toast("Escreva em que pé está a negociação."); card.querySelector("textarea").focus(); return; }
+        b.disabled = true;
+        col.atualizar(id, texto).then(function(){ resolvido("Atualizado."); }).catch(erro);
+      } else if (acao === "venda"){
+        fecharJanela_(); avisoPropostasFechado = true;
+        if (e) prepararVendaDaProposta_(e, texto);
+      } else if (acao === "perdida"){
+        if (card.querySelector(".perda-motivo")) return;
+        var box = document.createElement("div"); box.className = "perda-box";
+        box.innerHTML = '<select class="perda-motivo"><option value="">Motivo da perda…</option>' +
+          MOTIVOS_PERDA.map(function(m){ return '<option>' + renderEscaped(m) + '</option>'; }).join("") + '</select>' +
+          '<button type="button" class="btn btn-sm perda-ok">Confirmar perdida</button>';
+        card.appendChild(box);
+        box.querySelector(".perda-ok").addEventListener("click", function(){
+          var motivo = box.querySelector(".perda-motivo").value;
+          if (!motivo){ toast("Escolha o motivo."); return; }
+          var t = card.querySelector("textarea").value.trim();
+          this.disabled = true;
+          col.update(id, { status: "Perdida", motivo: motivo }).then(function(){
+            return col.atualizar(id, "Perdida (" + motivo + ")" + (t ? ": " + t : ""));
+          }).then(function(){ resolvido("Proposta marcada como perdida."); }).catch(erro);
+        });
+      }
+    });
+  }
+  // abre o formulário já como Venda ligada a esta proposta, pro gerente só conferir e salvar
+  function prepararVendaDaProposta_(e, texto){
+    if (editando) sairDoModoEdicao_();
+    limparForm_();
+    var aba = document.querySelector('#view-gerente > .tabs .tab[data-tab="g-novo"]');
+    if (aba) aba.click();
+    $("f-data").value = todayISO();
+    $("f-tipo").value = "Venda - Venda";
+    $("f-tipo").dispatchEvent(new Event("change"));
+    $("f-estoque").value = e.estoque || "";
+    $("f-primeira").value = e.primeiraOuRecorrente || "";
+    $("f-parceiro").value = e.parceiro || "";
+    if (typeof e.vgv === "number") $("f-vgv").value = e.vgv;
+    if ($("f-unidade")) $("f-unidade").value = unidadeDe_(e);
+    if (texto) $("f-obs").value = texto;
+    populateConversaoSelect_();
+    if ($("f-conversao")) $("f-conversao").value = e.criadoEm;
+    window.scrollTo(0, 0);
+    toast("Confira a data e o valor da venda e clique em Registrar.");
+  }
+
   // linha de registro com ações (gerente: editar/excluir/confirmar; diretor: excluir)
   function registroRowHTML(e, o){
     o = o || {};
@@ -1995,13 +2254,16 @@
       acoes.push('<button type="button" class="lnk ok" data-acao="aconteceu"' + base + '>Aconteceu</button>');
       acoes.push('<button type="button" class="lnk" data-acao="naoaconteceu"' + base + '>Não aconteceu</button>');
     }
+    if (e.tipo === "Venda - Proposta" && e.status !== "Perdida" && o.podeEditar) acoes.push('<button type="button" class="lnk ok" data-acao="atualizar"' + base + '>Atualizar</button>');
     if (e.tipo === "Venda - Proposta" && e.status !== "Perdida" && o.podeEditar) acoes.push('<button type="button" class="lnk" data-acao="perdida"' + base + '>Perdida</button>');
     if (e.tipo === "Venda - Proposta" && e.status === "Perdida" && o.podeEditar) acoes.push('<button type="button" class="lnk" data-acao="reabrir"' + base + '>Reabrir</button>');
     if (o.podeEditar) acoes.push('<button type="button" class="lnk" data-acao="editar"' + base + '>Editar</button>');
     if (o.podeExcluir && e.criadoEm) acoes.push('<button type="button" class="lnk perigo" data-acao="excluir"' + base + '>Excluir</button>');
     return '<div class="log-row"><div class="d">' + d + '</div><div class="t">' +
-      (o.who ? '<span class="who">' + renderEscaped(o.who) + '</span> · ' : '') + label + ' ' + statusTagHTML_(e) +
+      (o.who ? '<span class="who">' + renderEscaped(o.who) + '</span> · ' : '') + label + ' ' + statusTagHTML_(e) + gpTagHTML_(e) +
       (e.motivo ? '<div class="sub-nomes">Motivo: ' + renderEscaped(e.motivo) + '</div>' : '') +
+      (e.tipo === "Venda - Proposta" ? '<div class="trat-linha">' + tratativaHTML_(e, { gid: o.gid, aberta: e.status !== "Perdida" }) + '</div>' : '') +
+      (e.gpObs && me && me.papel === "diretor" ? '<div class="sub-nomes gp-obs">GP: ' + renderEscaped(e.gpObs) + '</div>' : '') +
       (acoes.length ? '<div class="acoes">' + acoes.join("") + '</div>' : '') + '</div></div>';
   }
   // avisos no topo do "Novo registro": o que estava agendado e já passou da data
@@ -2478,7 +2740,8 @@
       return '<tr><td>' + fmtDM(e.data) + '</td>' +
         (extra === "aberta" ? '<td><span class="' + idadeCls + '">' + x.dias + 'd</span></td>' : '<td>' + extra + '</td>') +
         '<td>' + renderEscaped(x.who) + '</td><td>' + renderEscaped(e.estoque || "—") + '</td><td>' + renderEscaped(un || "—") + '</td>' +
-        '<td class="txt">' + renderEscaped(e.parceiro || "—") + (e.motivo ? '<div class="sub-nomes">' + renderEscaped(e.motivo) + '</div>' : '') + '</td><td>' + fmtBRLCurto_(vgvNum_(e)) + '</td>' +
+        '<td class="txt">' + renderEscaped(e.parceiro || "—") + (e.motivo ? '<div class="sub-nomes">' + renderEscaped(e.motivo) + '</div>' : '') +
+          (ultimaTratativa_(e) ? '<div class="sub-nomes">' + tratativaHTML_(e, { gid: x.gid }) + '</div>' : '') + '</td><td>' + fmtBRLCurto_(vgvNum_(e)) + '</td>' +
         '<td class="acao-cel">' + (extra === "aberta" ? botaoProp(x, "perdida", "Perdida") : (e.status === "Perdida" ? botaoProp(x, "reabrir", "Reabrir") : "")) + '</td></tr>';
     }
     var cab = '<thead><tr><th>Data</th><th>%s</th><th>Gerente</th><th>Produto</th><th>Unid.</th><th>Parceiro</th><th>Valor</th><th></th></tr></thead>';
@@ -2490,11 +2753,14 @@
       { k: "produto", label: "Produto", txt: true },
       { k: "unidade", label: "Unid." },
       { k: "parceiro", label: "Parceiro", txt: true },
-      { k: "valor", label: "Valor", num: true, html: function(x){ return fmtBRLCurto_(x.valor); } }
+      { k: "valor", label: "Valor", num: true, html: function(x){ return fmtBRLCurto_(x.valor); } },
+      { k: "parada", label: "Sem atualizar", num: true, html: function(x){ return '<span class="' + (x.parada >= 15 ? "idade alta" : (x.parada >= PRAZO_TRATATIVA ? "idade media" : "idade")) + '">' + x.parada + 'd</span>'; } }
     ], abertas.map(function(x){
+      var u = ultimaTratativa_(x.e);
       return { data: x.e.data, dias: x.dias, gerente: x.who, produto: x.e.estoque || "—", unidade: unidadeDe_(x.e) || "—",
-        parceiro: x.e.parceiro || "—", valor: vgvNum_(x.e), _x: x };
-    }), ppOrd, { extraTh: true, extraTd: function(r){ return botaoProp(r._x, "perdida", "Perdida"); }, rerender: renderPropostasTab });
+        parceiro: x.e.parceiro || "—", valor: vgvNum_(x.e), parada: diasSemAtualizar_(x.e), tratativa: u ? u.texto : "", _x: x };
+    }), ppOrd, { extraTh: true, extraTd: function(r){ return botaoProp(r._x, "perdida", "Perdida"); }, rerender: renderPropostasTab,
+      subRow: function(r){ return '<span class="sub-rotulo">Última tratativa</span> ' + tratativaHTML_(r._x.e, { gid: r._x.gid, aberta: true }); } });
     $("pp-fechadas").innerHTML = fechadas.length
       ? '<table class="prod-table lista-table">' + cab.replace("%s", "Virou venda") + '<tbody>' + fechadas.map(function(x){
           var v = convertidas[x.e.criadoEm].e; return linhaProp(x, fmtDM(v.data) + " (" + Math.max(0, diasEntre_(x.e.data, v.data)) + "d)");
@@ -2615,6 +2881,120 @@
     $("ag-lista").innerHTML = html;
   }
 
+  // card do Individual: o que os GPs disseram das visitas/treinos desse gerente
+  function renderGPIndividual_(lista, nome){
+    var box = $("i-gp");
+    if (!box) return;
+    var mapa = produtosComGP_();
+    var cobertos = lista.filter(function(e){ return gpCobre_(e, mapa) && e.data <= todayISO() && statusEfetivo_(e) !== "Cancelado"; });
+    $("i-gp-card").hidden = !Object.keys(mapa).length;
+    if (!cobertos.length){ box.innerHTML = '<p class="empty">Nenhuma visita ou treino de ' + renderEscaped(nome) + ' em produto com GP no período.</p>'; return; }
+    var c = { ok: 0, acompanhou: 0, sozinho: 0, naoteve: 0, sem: 0 };
+    cobertos.forEach(function(e){ if (e.gpValidacao && c.hasOwnProperty(e.gpValidacao)) c[e.gpValidacao]++; else c.sem++; });
+    var alertas = cobertos.filter(function(e){ return e.gpValidacao === "sozinho" || e.gpValidacao === "naoteve"; });
+    box.innerHTML = '<div class="stat-grid">' +
+      statTile(c.ok + c.acompanhou, "Confirmadas pelo GP") +
+      statTile(c.acompanhou, "GP acompanhou junto") +
+      statTile(c.sozinho, "GP atendeu sozinho") +
+      statTile(c.naoteve, "GP: não aconteceu") +
+      statTile(c.sem, "Sem resposta do GP") + '</div>' +
+      (alertas.length ? '<h3 style="margin-top:16px">Para conversar com ' + renderEscaped(nome) + '</h3>' + alertas.map(function(e){
+        return '<div class="log-row"><div class="d">' + fmtDM(e.data) + '</div><div class="t">' + renderEscaped(e.tipo) + ' · ' + renderEscaped(e.estoque) + ' · ' + renderEscaped(e.parceiro || "—") + gpTagHTML_(e) +
+          '<div class="sub-nomes">Gerente: ' + renderEscaped(e.observacao || "sem observação") + '</div>' +
+          '<div class="sub-nomes gp-obs">GP (' + renderEscaped((e.gpQuem || "").split(" · ")[0]) + '): ' + renderEscaped(e.gpObs || "sem observação") + '</div></div></div>';
+      }).join("") : '') +
+      '<p class="hint" style="margin-top:10px">Só a diretoria vê isto. A resposta do GP não muda nenhum número do gerente.</p>';
+  }
+
+  // ---------- visão do Gerente de Produto ----------
+  // Ele vê visitas e treinos no stand dos produtos dele e diz o que aconteceu.
+  // Não vê a observação do gerente nem valores (o servidor nem manda).
+  var unsubGP = null, gpEntries = [], gpState = { filtro: "avalidar", produto: "" };
+  function enterGPView_(){
+    if (unsubGP){ try{ unsubGP(); }catch(e){} }
+    unsubGP = db.collection("gp/entries").onSnapshot(function(snap){
+      gpEntries = snap.docs.map(function(d){ return d.data(); });
+      renderGPView_();
+    });
+    var box = $("gp-lista");
+    if (!box.dataset.ok){
+      box.dataset.ok = "1";
+      box.addEventListener("click", function(ev){
+        var b = ev.target.closest ? ev.target.closest("[data-gp]") : null;
+        if (!b) return;
+        var card = b.closest(".gp-item");
+        if (b.getAttribute("data-gp") === "opcao"){
+          card.querySelectorAll("[data-gp=opcao]").forEach(function(x){ x.classList.toggle("sel", x === b); });
+          card.dataset.escolha = b.getAttribute("data-v");
+          card.querySelector(".gp-salvar").disabled = false;
+          return;
+        }
+        if (b.getAttribute("data-gp") === "editar"){ card.classList.add("editando"); return; }
+        if (b.getAttribute("data-gp") === "salvar"){
+          var v = card.dataset.escolha || "", obs = card.querySelector("textarea").value.trim();
+          if (!v){ toast("Escolha uma das opções."); return; }
+          b.disabled = true;
+          db.collection("gp/entries").validar(card.dataset.gid, card.dataset.id, v, obs).then(function(){
+            gpEntries.forEach(function(e){ if (e.gerenteId === card.dataset.gid && e.criadoEm === card.dataset.id){ e.gpValidacao = v; e.gpObs = obs; } });
+            renderGPView_();
+            toast("Registrado. Obrigado!");
+          }).catch(function(){ b.disabled = false; toast("Não foi possível salvar. Tente de novo."); });
+        }
+      });
+      $("gp-filtros").addEventListener("click", function(ev){
+        var b = ev.target.closest ? ev.target.closest("[data-f]") : null;
+        if (!b) return;
+        gpState.filtro = b.getAttribute("data-f"); renderGPView_();
+      });
+      $("gp-produto").addEventListener("change", function(){ gpState.produto = $("gp-produto").value; renderGPView_(); });
+    }
+  }
+  function renderGPView_(){
+    var hoje = todayISO();
+    var prods = (logins[me.id] || {}).produtos || [];
+    $("gp-produtos-txt").textContent = prods.length ? prods.join(" · ") : "nenhum produto definido — fale com o Diretor de Parcerias";
+    var sel = $("gp-produto");
+    if (sel.options.length !== prods.length + 1){
+      sel.innerHTML = '<option value="">Todos os meus produtos</option>' + prods.map(function(p){ return '<option>' + renderEscaped(p) + '</option>'; }).join("");
+      sel.hidden = prods.length < 2;
+    }
+    var base = gpEntries.filter(function(e){ return !gpState.produto || normProd_(e.estoque) === normProd_(gpState.produto); });
+    var passados = base.filter(function(e){ return e.data && e.data <= hoje; });
+    var aValidar = passados.filter(function(e){ return !e.gpValidacao; });
+    var feitos = passados.filter(function(e){ return !!e.gpValidacao; });
+    var proximos = base.filter(function(e){ return e.data && e.data > hoje; });
+    var contagem = { avalidar: aValidar.length, validadas: feitos.length, proximos: proximos.length };
+    $("gp-filtros").innerHTML = [["avalidar", "A responder"], ["validadas", "Respondidas"], ["proximos", "Próximos"]].map(function(f){
+      return '<button type="button" class="gp-fbtn' + (gpState.filtro === f[0] ? ' active' : '') + '" data-f="' + f[0] + '">' + f[1] + ' (' + contagem[f[0]] + ')</button>';
+    }).join("");
+    var lista = gpState.filtro === "validadas" ? feitos : (gpState.filtro === "proximos" ? proximos : aValidar);
+    lista = lista.slice().sort(function(a,b){ return gpState.filtro === "proximos" ? a.data.localeCompare(b.data) : b.data.localeCompare(a.data); });
+    if (!lista.length){
+      $("gp-lista").innerHTML = '<p class="empty">' + (gpState.filtro === "avalidar" ? "Nada para responder agora." : "Nada aqui.") + '</p>';
+      return;
+    }
+    var DIAS = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
+    $("gp-lista").innerHTML = lista.map(function(e){
+      var d = new Date(e.data + "T00:00:00");
+      var tipo = e.tipo === "Visitas - Retorno" ? "Retorno de cliente" : (TIPOS_PILAR(e.tipo) === "Visitas" ? "Visita de cliente" : "Corretor no stand (treinamento)");
+      var o = gpOpcao_(e.gpValidacao);
+      var resp = o ? '<div class="gp-resp"><span class="st ' + o.cls + '">' + renderEscaped(o.label) + '</span>' +
+        (e.gpObs ? '<div class="sub-nomes">Sua observação: ' + renderEscaped(e.gpObs) + '</div>' : '') +
+        '<button type="button" class="lnk" data-gp="editar">Alterar</button></div>' : '';
+      var podeResponder = e.data <= hoje;
+      var form = podeResponder ? '<div class="gp-form">' + GP_OPCOES.map(function(op){
+          return '<button type="button" class="gp-op' + (e.gpValidacao === op.v ? ' sel' : '') + '" data-gp="opcao" data-v="' + op.v + '">' + renderEscaped(op.label) + '</button>';
+        }).join("") +
+        '<textarea rows="2" placeholder="Observação (opcional)">' + renderEscaped(e.gpObs || "") + '</textarea>' +
+        '<button type="button" class="btn btn-sm gp-salvar" data-gp="salvar"' + (e.gpValidacao ? '' : ' disabled') + '>Salvar</button></div>' : '';
+      return '<div class="gp-item' + (o ? '' : ' editando') + '" data-gid="' + renderEscaped(e.gerenteId) + '" data-id="' + renderEscaped(e.criadoEm) + '" data-escolha="' + renderEscaped(e.gpValidacao || "") + '">' +
+        '<div class="gp-cab"><strong>' + DIAS[d.getDay()] + ' ' + fmtDM(e.data) + '</strong> · ' + renderEscaped(e.estoque) + ' · ' + tipo + '</div>' +
+        '<div class="gp-linha">Gerente: <strong>' + renderEscaped(e.gerenteNome) + '</strong> · Corretor/imobiliária: ' + renderEscaped(e.parceiro || "—") +
+        (e.unidade ? ' · unid. ' + renderEscaped(e.unidade) : '') + (e.status === "Cancelado" ? ' <span class="st st-cancelado">gerente marcou que não aconteceu</span>' : '') + '</div>' +
+        resp + form + '</div>';
+    }).join("");
+  }
+
   // ---------- Minha agenda (visão do gerente) ----------
   // o que ele deixou marcado de hoje até 14 dias, por dia; com Aconteceu /
   // Não aconteceu / Editar direto na linha.
@@ -2695,19 +3075,24 @@
   }
 
   function renderGerentesList(){
-    var ids = Object.keys(logins).filter(function(id){ return logins[id].papel === "gerente"; })
-      .sort(function(a,b){ return (logins[a].nome||"").localeCompare(logins[b].nome||""); });
+    var ids = Object.keys(logins).filter(function(id){ return logins[id].papel === "gerente" || logins[id].papel === "gp"; })
+      .sort(function(a,b){ return ((logins[a].papel === "gp") - (logins[b].papel === "gp")) || (logins[a].nome||"").localeCompare(logins[b].nome||""); });
     if (!ids.length){ $("gerentes-list").innerHTML = '<p class="empty">Nenhum gerente cadastrado ainda.</p>'; return; }
+    var todosProd = (CONFIG.estoques || []).filter(function(n){ return !ESTOQUE_SO_SE_TIVER[n]; });
     $("gerentes-list").innerHTML = ids.map(function(id){
+      var gp = logins[id].papel === "gp", meus = logins[id].produtos || [];
       return '<div class="roster-item">' +
         '<div style="display:flex; justify-content:space-between; align-items:center; gap:10px">' +
-          '<strong>' + renderEscaped(logins[id].nome || id) + '</strong>' +
+          '<strong>' + renderEscaped(logins[id].nome || id) + (gp ? ' <span class="st st-agendado">Gerente de Produto</span>' : '') + '</strong>' +
           '<button class="btn secondary btn-sm" data-remove="' + id + '">Remover</button>' +
         '</div>' +
         '<div class="row2" style="margin-top:10px">' +
           '<input type="password" placeholder="Nova senha" data-newpass="' + id + '">' +
           '<button class="btn secondary btn-sm" data-setpass="' + id + '">Trocar senha</button>' +
         '</div>' +
+        (gp ? '<div class="gp-prod-edit" data-prod-de="' + id + '">' + todosProd.map(function(n){
+            return '<label class="chk-linha"><input type="checkbox" value="' + renderEscaped(n) + '"' + (meus.map(normProd_).indexOf(normProd_(n)) !== -1 ? ' checked' : '') + '> ' + renderEscaped(n) + '</label>';
+          }).join("") + '<button class="btn secondary btn-sm" data-salvaprod="' + id + '">Salvar produtos</button></div>' : '') +
       '</div>';
     }).join("");
   }

@@ -423,3 +423,62 @@ th.ord.ativo{color:var(--ink)}
 .stat.destaque .n{font-size:24px; overflow-wrap:anywhere}
 .stat.destaque .n.n-empty{font-size:15px}
 .stat.destaque .sub{margin-top:6px}
+
+/* ---------- 27/11: app instalável ---------- */
+.card-instalar{border-left:3px solid var(--accent)}
+.card-instalar .btn{margin-top:8px}
+#instalar-passos{margin-top:6px}
+
+/* ---------- Gerente de Produto ---------- */
+.gp-ok{background:var(--green-soft, #e3efe7); color:var(--green)}
+.gp-alerta{background:var(--accent-soft); color:var(--accent-2)}
+.gp-critico{background:var(--red-soft, #f3e1dc); color:var(--red)}
+.gp-obs{color:var(--accent-2)}
+.gp-filtros{display:flex; gap:6px; flex-wrap:wrap; margin-top:8px}
+.gp-fbtn{font:inherit; font-size:12px; font-weight:600; letter-spacing:.04em; padding:8px 12px; border:1px solid var(--line); background:var(--card); color:var(--ink-2); cursor:pointer}
+.gp-fbtn.active{background:var(--ink); color:var(--accent-ink); border-color:var(--ink)}
+.gp-item{background:var(--card); border:1px solid var(--card-border); padding:14px 16px; margin-bottom:10px}
+.gp-cab{font-size:14px}
+.gp-linha{font-size:13px; color:var(--ink-2); margin-top:4px}
+.gp-resp{margin-top:10px}
+.gp-resp .st{margin-left:0}
+.gp-item .gp-form{display:none; margin-top:10px}
+.gp-item.editando .gp-form{display:grid; gap:6px}
+.gp-item.editando .gp-resp{display:none}
+.gp-op{font:inherit; font-size:13px; text-align:left; padding:11px 12px; border:1px solid var(--line); background:var(--bg); color:var(--ink); cursor:pointer}
+.gp-op.sel{border-color:var(--accent); background:var(--accent-soft); font-weight:600}
+.gp-form textarea{width:100%; box-sizing:border-box; font:inherit; font-size:13px; padding:8px; border:1px solid var(--line); background:var(--card)}
+.gp-salvar{justify-self:start}
+.chk-grade{display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:4px 12px; margin:4px 0 10px}
+.chk-linha{display:flex; align-items:center; gap:6px; font-size:13px; text-transform:none; letter-spacing:0; font-weight:400}
+.chk-linha input{width:auto; margin:0}
+.gp-prod-edit{display:grid; grid-template-columns:repeat(auto-fill,minmax(140px,1fr)); gap:4px 12px; margin-top:10px; padding-top:10px; border-top:1px solid var(--line)}
+.gp-prod-edit button{grid-column:1/-1; justify-self:start; margin-top:4px}
+
+/* ---------- tratativas da proposta ---------- */
+.st-parada{background:var(--red-soft); color:var(--red); margin-left:6px}
+.trat-linha{margin-top:4px; font-size:13px}
+.tratativa{white-space:normal; line-height:1.35}
+td.txt .tratativa{min-width:180px; max-width:320px}
+.lista-table .lnk{font-size:12px}
+.janela-fundo{position:fixed; inset:0; background:rgba(26,22,18,.55); z-index:1000; display:flex; align-items:flex-end; justify-content:center}
+@media (min-width:700px){ .janela-fundo{align-items:center} }
+body.com-janela{overflow:hidden}
+.janela{background:var(--card); width:100%; max-width:560px; max-height:88vh; display:flex; flex-direction:column; border:1px solid var(--card-border)}
+.janela-cab{display:flex; align-items:center; justify-content:space-between; gap:10px; padding:14px 16px; border-bottom:1px solid var(--line)}
+.janela-cab h2{margin:0; font-size:16px}
+.janela-x{font:inherit; font-size:24px; line-height:1; background:none; border:0; color:var(--muted); cursor:pointer; padding:0 4px}
+.janela-corpo{padding:12px 16px; overflow:auto}
+.janela-rodape{padding:10px 16px; border-top:1px solid var(--line); text-align:right}
+.parada{border:1px solid var(--card-border); background:var(--bg); padding:12px; margin-bottom:10px}
+.parada textarea{width:100%; box-sizing:border-box; font:inherit; font-size:13px; padding:8px; margin-top:8px; border:1px solid var(--line); background:var(--card)}
+.parada-acoes{display:flex; flex-wrap:wrap; gap:6px; margin-top:8px}
+.atualiza-box textarea{width:100%; box-sizing:border-box; font:inherit; font-size:13px; padding:8px; border:1px solid var(--line)}
+.linha-tempo{border-left:2px solid var(--accent-soft); padding-left:12px}
+.lt-item{margin-bottom:12px; font-size:14px}
+.lt-data{font-size:11px; font-weight:600; letter-spacing:.06em; text-transform:uppercase; color:var(--accent-2); margin-bottom:2px}
+.lista-table tr.com-sub td{border-bottom:0}
+.lista-table tr.sub-linha td{text-align:left; white-space:normal; padding-top:0; font-size:13px; color:var(--ink-2)}
+.sub-linha .tratativa{display:inline; max-width:none}
+.sub-linha .sub-nomes{display:inline; margin-left:6px}
+.sub-rotulo{font-size:10px; font-weight:600; letter-spacing:.08em; text-transform:uppercase; color:var(--accent-2); margin-right:4px}
