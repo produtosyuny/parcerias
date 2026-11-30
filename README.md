@@ -295,3 +295,4 @@ Passo a passo de instalação: `COMO-SUBIR.md`.
 - Pipeline (aba Propostas) mostra a última tratativa embaixo de cada proposta, a coluna "Sem atualizar" e a etiqueta "parada há Xd" a partir de 7 dias. "histórico (n)" abre a linha do tempo.
 - Gerente: botão "Atualizar" em cada proposta aberta. Proposta sem atualização há 7 dias ou mais abre um aviso quando ele entra: Segue em negociação (texto obrigatório) / Virou venda (abre o formulário já ligado à proposta) / Perdida (motivo). "Responder depois" fecha até a próxima vez que ele abrir o painel.
 - E-mail de segunda: tabela de propostas em aberto com "Última tratativa" e "Sem atualizar".
+- GP ganha a aba **Resumo**: visitas, treinamentos, propostas e vendas dos produtos dele (só quantidades, sem valores), por período (semana, mês, mês passado, personalizado), por produto e por gerente, e botão para baixar a planilha (data, tipo, produto, gerente, parceiro). A confirmação de visitas virou a 2ª aba.

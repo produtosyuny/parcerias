@@ -482,3 +482,9 @@ body.com-janela{overflow:hidden}
 .sub-linha .tratativa{display:inline; max-width:none}
 .sub-linha .sub-nomes{display:inline; margin-left:6px}
 .sub-rotulo{font-size:10px; font-weight:600; letter-spacing:.08em; text-transform:uppercase; color:var(--accent-2); margin-right:4px}
+.gpr-tab th, .gpr-tab td{padding-left:6px; padding-right:6px}
+.gpr-tab th{letter-spacing:.04em}
+.prod-table.gpr-tab{min-width:0; table-layout:auto}
+.gpr-tab th, .gpr-tab td{padding:9px 5px; font-size:12.5px}
+.gpr-tab th{font-size:10px}
+.gpr-tab td.txt{min-width:0}

@@ -414,7 +414,8 @@ function atualizarProposta_(gerenteId, criadoEm, texto, u) {
 /* =================== Gerente de Produto (GP) =================== */
 
 function gpVe_(tipo) { return pilarDoTipo_(tipo) === "Visitas" || tipo === "Treinamento - Em Stand"; }
-// visitas e treinos no stand dos produtos do GP — sem observação do gerente, sem valores
+// tudo dos produtos do GP (pro resumo dele) — sem observação do gerente, sem valores,
+// sem motivo de perda e sem tratativas. Só visita e treino no stand são validáveis.
 function listEntriesGP_(u) {
   if (u.papel !== "gp") falha_("proibido", "só Gerente de Produto");
   var meus = {};
@@ -426,13 +427,14 @@ function listEntriesGP_(u) {
   var tz = ss_().getSpreadsheetTimeZone();
   var out = [];
   rows.forEach(function (r) {
-    if (!r[9] || !meus[normalizeNome_(r[3])] || !gpVe_(String(r[4]))) return;
+    if (!r[9] || !meus[normalizeNome_(r[3])] || !r[4]) return;
     var d = r[0];
     out.push({
       gerenteId: String(r[9]), gerenteNome: String(r[1] || ""),
       data: isDateValue_(d) ? Utilities.formatDate(d, tz, "yyyy-MM-dd") : String(d || ""),
       tipo: String(r[4] || ""), estoque: String(r[3] || ""), parceiro: String(r[5] || ""),
       unidade: String(r[14] || ""), status: String(r[12] || ""), criadoEm: String(r[10] || ""),
+      validavel: gpVe_(String(r[4])),
       gpValidacao: String(r[16] || ""), gpObs: String(r[17] || "")
     });
   });

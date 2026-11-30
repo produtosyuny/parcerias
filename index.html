@@ -19,7 +19,7 @@
 <!-- Satoshi (títulos) vem do CDN oficial da fonte, com DM Sans como alternativa
      automática caso o CDN não carregue — ver var(--titulo) em css/styles.css. -->
 <link rel="stylesheet" href="https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700&display=swap">
-<link rel="stylesheet" href="css/styles.css?v=20261130a">
+<link rel="stylesheet" href="css/styles.css?v=20261130b">
 </head>
 <body>
 
@@ -250,13 +250,58 @@
 
     <!-- ===== GERENTE DE PRODUTO VIEW ===== -->
     <div id="view-gp" hidden>
-      <div class="card">
-        <h2>Visitas e treinos nos seus produtos</h2>
-        <p class="hint">Seus produtos: <strong id="gp-produtos-txt"></strong>. Para cada registro dos gerentes de Parcerias, diga o que aconteceu. Não tem prazo, e você pode mudar a resposta depois. Só a diretoria de Parcerias vê o que você responde.</p>
-        <div class="gp-filtros" id="gp-filtros"></div>
-        <select id="gp-produto" hidden style="margin-top:10px"></select>
+      <div class="tabs" role="tablist">
+        <button class="tab" data-tab="gp-resumo" aria-selected="true">Resumo</button>
+        <button class="tab" data-tab="gp-validar" aria-selected="false" id="gp-tab-validar">Confirmar visitas</button>
       </div>
-      <div id="gp-lista"></div>
+
+      <section id="gp-resumo">
+        <div class="card">
+          <h2>O canal de Parcerias nos seus produtos</h2>
+          <p class="hint">Seus produtos: <strong class="gp-produtos-txt"></strong>. Conta o que já aconteceu no período (agendamentos futuros e o que não aconteceu ficam fora).</p>
+          <div class="filters-row">
+            <div class="pill-row" id="gpr-pills">
+              <button type="button" class="pill-btn" data-p="semana" aria-pressed="false">Semana atual</button>
+              <button type="button" class="pill-btn" data-p="mes" aria-pressed="true">Mês atual</button>
+              <button type="button" class="pill-btn" data-p="mesant" aria-pressed="false">Mês passado</button>
+              <button type="button" class="pill-btn" data-p="custom" aria-pressed="false">Personalizado</button>
+            </div>
+            <div class="custom-range" id="gpr-range">
+              <div><label for="gpr-ini">De</label><input type="date" id="gpr-ini"></div>
+              <div><label for="gpr-fim">Até</label><input type="date" id="gpr-fim"></div>
+            </div>
+            <select id="gpr-produto" hidden></select>
+          </div>
+        </div>
+        <div class="card">
+          <h2 id="gpr-titulo">Totais</h2>
+          <div class="stat-grid" id="gpr-totais"></div>
+          <div id="gpr-pendente"></div>
+        </div>
+        <div class="card" id="gpr-prod-card" hidden>
+          <h2>Por produto</h2>
+          <div class="table-wrap" id="gpr-prod"></div>
+        </div>
+        <div class="card">
+          <h2>Por gerente de Parcerias</h2>
+          <div class="table-wrap" id="gpr-ger"></div>
+        </div>
+        <div class="card">
+          <h2>Baixar</h2>
+          <p class="hint">Planilha com o que entrou nos totais acima: data, tipo, produto, gerente e parceiro. Abre no Excel.</p>
+          <button type="button" class="btn" id="gpr-baixar">Baixar planilha (Excel)</button>
+        </div>
+      </section>
+
+      <section id="gp-validar" hidden>
+        <div class="card">
+          <h2>Visitas e treinos nos seus produtos</h2>
+          <p class="hint">Seus produtos: <strong class="gp-produtos-txt"></strong>. Para cada visita ou treino no stand, diga o que aconteceu. Não tem prazo, e você pode mudar a resposta depois. Só a diretoria de Parcerias vê o que você responde.</p>
+          <div class="gp-filtros" id="gp-filtros"></div>
+          <select id="gp-produto" hidden style="margin-top:10px"></select>
+        </div>
+        <div id="gp-lista"></div>
+      </section>
     </div>
 
     <!-- ===== DIRETOR VIEW ===== -->
@@ -627,12 +672,12 @@
 <!-- Antes era js/db-local.js (guardava tudo só no navegador). Agora o Painel
      fala com a planilha Google Sheets via Apps Script — veja o README. Se
      quiser voltar a testar sem a planilha, troque esta linha de volta para
-     <script src="js/db-local.js?v=20261130a"></script>. -->
-<script src="js/instalar.js?v=20261130a"></script>
-<script src="js/db-sheets.js?v=20261130a"></script>
+     <script src="js/db-local.js?v=20261130b"></script>. -->
+<script src="js/instalar.js?v=20261130b"></script>
+<script src="js/db-sheets.js?v=20261130b"></script>
 <!-- html2canvas: biblioteca pra tirar "print" da tela em código, usada só pelo
      botão "Exportar imagem" (ver exportarAbaComoImagem em js/app.js). -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
-<script src="js/app.js?v=20261130a"></script>
+<script src="js/app.js?v=20261130b"></script>
 </body>
 </html>

@@ -2911,6 +2911,7 @@
   // Não vê a observação do gerente nem valores (o servidor nem manda).
   var unsubGP = null, gpEntries = [], gpState = { filtro: "avalidar", produto: "" };
   function enterGPView_(){
+    wireGPResumo_();
     if (unsubGP){ try{ unsubGP(); }catch(e){} }
     unsubGP = db.collection("gp/entries").onSnapshot(function(snap){
       gpEntries = snap.docs.map(function(d){ return d.data(); });
@@ -2949,21 +2950,143 @@
       $("gp-produto").addEventListener("change", function(){ gpState.produto = $("gp-produto").value; renderGPView_(); });
     }
   }
+  // ---------- resumo do GP ----------
+  var gprState = { p: "mes", ini: "", fim: "", produto: "" };
+  function gprBounds_(){
+    var hoje = new Date(); hoje.setHours(0, 0, 0, 0);
+    if (gprState.p === "semana") return weekBounds();
+    if (gprState.p === "mesant"){ var m = monthBounds(new Date(hoje.getFullYear(), hoje.getMonth() - 1, 15)); return m; }
+    if (gprState.p === "custom" && gprState.ini && gprState.fim) return { start: new Date(gprState.ini + "T00:00:00"), end: new Date(gprState.fim + "T00:00:00") };
+    var b = monthBounds(); if (b.end > hoje) b.end = hoje; return b;
+  }
+  function gprLabel_(){
+    var n = { semana: "Semana atual", mes: "Mês atual", mesant: "Mês passado", custom: "Período" }[gprState.p];
+    return n + " (" + fmtRange(gprBounds_()) + ")";
+  }
+  // o que conta no resumo do período (mesma regra do painel: só o que aconteceu)
+  function gprLista_(b){
+    return gpEntries.filter(function(e){
+      if (gprState.produto && normProd_(e.estoque) !== normProd_(gprState.produto)) return false;
+      return inWeek(e.data, b) && contaComoFeito_(e);
+    });
+  }
+  function gprTabela_(grupos, rotulo){
+    var ks = Object.keys(grupos).sort(function(a, b){
+      var ta = grupos[a], tb = grupos[b];
+      return (tb.vendas - ta.vendas) || (tb.propostas - ta.propostas) || (tb.visitas - ta.visitas) || a.localeCompare(b);
+    });
+    if (!ks.length) return '<p class="empty">Nada no período.</p>';
+    var tot = { visitas: 0, treinamentos: 0, propostas: 0, vendas: 0 };
+    var linhas = ks.map(function(k){
+      var t = grupos[k]; ["visitas", "treinamentos", "propostas", "vendas"].forEach(function(c){ tot[c] += t[c]; });
+      return '<tr><td class="txt">' + renderEscaped(k) + '</td><td>' + t.visitas + '</td><td>' + t.treinamentos + '</td><td>' + t.propostas + '</td><td>' + t.vendas + '</td></tr>';
+    }).join("");
+    return '<table class="prod-table lista-table gpr-tab"><thead><tr><th class="th-txt">' + rotulo + '</th><th>Visitas</th><th>Treinos</th><th>Prop.</th><th>Vendas</th></tr></thead><tbody>' + linhas +
+      (ks.length > 1 ? '<tr class="is-total"><td class="txt">Total</td><td>' + tot.visitas + '</td><td>' + tot.treinamentos + '</td><td>' + tot.propostas + '</td><td>' + tot.vendas + '</td></tr>' : '') + '</tbody></table>';
+  }
+  function renderGPResumo_(){
+    if (!$("gpr-totais")) return;
+    var prods = (logins[me.id] || {}).produtos || [];
+    var sel = $("gpr-produto");
+    if (sel.options.length !== prods.length + 1){
+      sel.innerHTML = '<option value="">Todos os meus produtos</option>' + prods.map(function(p){ return '<option>' + renderEscaped(p) + '</option>'; }).join("");
+      sel.hidden = prods.length < 2;
+    }
+    var b = gprBounds_();
+    var dias = Math.round((b.end - b.start) / 864e5) + 1;
+    var bPrev = { start: new Date(b.start.getFullYear(), b.start.getMonth(), b.start.getDate() - dias), end: new Date(b.start.getFullYear(), b.start.getMonth(), b.start.getDate() - 1) };
+    if (gprState.p === "mes" || gprState.p === "mesant"){
+      var pm = monthBounds(new Date(b.start.getFullYear(), b.start.getMonth() - 1, 15));
+      var ult = pm.end.getDate();
+      bPrev = { start: pm.start, end: new Date(pm.start.getFullYear(), pm.start.getMonth(), Math.min(b.end.getDate(), ult)) };
+    }
+    var lista = gprLista_(b), t = computeTotals(lista), tp = computeTotals(gprLista_(bPrev));
+    $("gpr-titulo").textContent = gprLabel_();
+    $("gpr-totais").innerHTML =
+      statTile(t.visitas, "Visitas", deltaBadge(t.visitas, tp.visitas)) +
+      statTile(t.treinamentos, "Treinamentos", deltaBadge(t.treinamentos, tp.treinamentos)) +
+      statTile(t.propostas, "Propostas", deltaBadge(t.propostas, tp.propostas)) +
+      statTile(t.vendas, "Vendas", deltaBadge(t.vendas, tp.vendas));
+    var pend = gpEntries.filter(function(e){ return e.validavel !== false && e.data && e.data <= todayISO() && !e.gpValidacao; }).length;
+    $("gpr-pendente").innerHTML = pend ? '<p class="hint" style="margin-top:12px">Você tem <strong>' + pend + '</strong> visita' + (pend > 1 ? 's' : '') + ' ou treino' + (pend > 1 ? 's' : '') +
+      ' para confirmar. <button type="button" class="lnk" id="gpr-ir-validar">Confirmar agora</button></p>' : '';
+    var porP = {}, porG = {};
+    lista.forEach(function(e){
+      var kp = e.estoque || "—", kg = e.gerenteNome || e.gerenteId;
+      [[porP, kp], [porG, kg]].forEach(function(par){
+        var g = par[0], k = par[1];
+        g[k] = g[k] || { visitas: 0, treinamentos: 0, propostas: 0, vendas: 0 };
+        var u = computeTotals([e]);
+        ["visitas", "treinamentos", "propostas", "vendas"].forEach(function(c){ g[k][c] += u[c]; });
+      });
+    });
+    $("gpr-prod-card").hidden = prods.length < 2 || !!gprState.produto;
+    $("gpr-prod").innerHTML = gprTabela_(porP, "Produto");
+    $("gpr-ger").innerHTML = gprTabela_(porG, "Gerente");
+  }
+  // planilha (CSV com ; e acentos, que o Excel em português abre direto)
+  function gprBaixar_(){
+    var b = gprBounds_();
+    var lista = gprLista_(b).slice().sort(function(x, y){ return (x.data || "").localeCompare(y.data || "") || (x.estoque || "").localeCompare(y.estoque || ""); });
+    var cel = function(v){ v = String(v == null ? "" : v); return /[";\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+    var tipoTxt = function(t){ return { "Visitas - Visita": "Visita", "Visitas - Retorno": "Retorno", "Treinamento - Em Stand": "Treinamento no stand",
+      "Treinamento - Em Imobiliária": "Treinamento na imobiliária", "Venda - Proposta": "Proposta", "Venda - Venda": "Venda" }[t] || t; };
+    var linhas = [["Data", "Tipo", "Produto", "Gerente", "Parceiro"]].concat(lista.map(function(e){
+      var p = e.data.split("-");
+      return [p[2] + "/" + p[1] + "/" + p[0], tipoTxt(e.tipo), e.estoque, e.gerenteNome || e.gerenteId, e.parceiro];
+    }));
+    var csv = "\ufeff" + linhas.map(function(l){ return l.map(cel).join(";"); }).join("\r\n");
+    var blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+    var a = document.createElement("a");
+    var iso = function(d){ return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+    a.href = URL.createObjectURL(blob);
+    a.download = "parcerias_" + (gprState.produto ? normProd_(gprState.produto).replace(/\W+/g, "-") + "_" : "") + iso(b.start) + "_a_" + iso(b.end) + ".csv";
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    setTimeout(function(){ URL.revokeObjectURL(a.href); }, 2000);
+    toast(lista.length ? "Planilha baixada (" + lista.length + " linhas)." : "Planilha baixada (sem registros no período).");
+  }
+  function wireGPResumo_(){
+    if ($("gpr-pills").dataset.ok) return;
+    $("gpr-pills").dataset.ok = "1";
+    $("gpr-pills").addEventListener("click", function(ev){
+      var b = ev.target.closest ? ev.target.closest("[data-p]") : null;
+      if (!b) return;
+      gprState.p = b.getAttribute("data-p");
+      $("gpr-pills").querySelectorAll("[data-p]").forEach(function(x){ x.setAttribute("aria-pressed", x === b ? "true" : "false"); });
+      $("gpr-range").classList.toggle("show", gprState.p === "custom");
+      if (gprState.p === "custom" && !gprState.ini){
+        var mb = monthBounds(); var iso = function(d){ return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+        gprState.ini = $("gpr-ini").value = iso(mb.start); gprState.fim = $("gpr-fim").value = todayISO();
+      }
+      renderGPResumo_();
+    });
+    ["gpr-ini", "gpr-fim"].forEach(function(id){
+      $(id).addEventListener("change", function(){ gprState.ini = $("gpr-ini").value; gprState.fim = $("gpr-fim").value; if (gprState.ini && gprState.fim) renderGPResumo_(); });
+    });
+    $("gpr-produto").addEventListener("change", function(){ gprState.produto = $("gpr-produto").value; renderGPResumo_(); });
+    $("gpr-baixar").addEventListener("click", gprBaixar_);
+    $("gpr-pendente").addEventListener("click", function(ev){
+      if (ev.target.id === "gpr-ir-validar") $("gp-tab-validar").click();
+    });
+  }
+
   function renderGPView_(){
     var hoje = todayISO();
     var prods = (logins[me.id] || {}).produtos || [];
-    $("gp-produtos-txt").textContent = prods.length ? prods.join(" · ") : "nenhum produto definido — fale com o Diretor de Parcerias";
+    document.querySelectorAll(".gp-produtos-txt").forEach(function(el){ el.textContent = prods.length ? prods.join(" · ") : "nenhum produto definido — fale com o Diretor de Parcerias"; });
     var sel = $("gp-produto");
     if (sel.options.length !== prods.length + 1){
       sel.innerHTML = '<option value="">Todos os meus produtos</option>' + prods.map(function(p){ return '<option>' + renderEscaped(p) + '</option>'; }).join("");
       sel.hidden = prods.length < 2;
     }
-    var base = gpEntries.filter(function(e){ return !gpState.produto || normProd_(e.estoque) === normProd_(gpState.produto); });
+    var base = gpEntries.filter(function(e){ return e.validavel !== false && (!gpState.produto || normProd_(e.estoque) === normProd_(gpState.produto)); });
     var passados = base.filter(function(e){ return e.data && e.data <= hoje; });
     var aValidar = passados.filter(function(e){ return !e.gpValidacao; });
     var feitos = passados.filter(function(e){ return !!e.gpValidacao; });
     var proximos = base.filter(function(e){ return e.data && e.data > hoje; });
     var contagem = { avalidar: aValidar.length, validadas: feitos.length, proximos: proximos.length };
+    $("gp-tab-validar").textContent = "Confirmar visitas" + (aValidar.length ? " (" + aValidar.length + ")" : "");
+    renderGPResumo_();
     $("gp-filtros").innerHTML = [["avalidar", "A responder"], ["validadas", "Respondidas"], ["proximos", "Próximos"]].map(function(f){
       return '<button type="button" class="gp-fbtn' + (gpState.filtro === f[0] ? ' active' : '') + '" data-f="' + f[0] + '">' + f[1] + ' (' + contagem[f[0]] + ')</button>';
     }).join("");
