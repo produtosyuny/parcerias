@@ -35,6 +35,17 @@
   var iState = { periodo: "semana", start: null, end: null, gerenteId: "", funilSel: null }; // aba "Individual" — um gerente por vez
 
   function $(id){ return document.getElementById(id); }
+  // A lista é redesenhada a cada atualização automática (20 s, ou quando qualquer
+  // coisa é salva). Se a pessoa está escrevendo ou escolhendo algo dentro dela,
+  // não redesenha: senão o que ela digitou some.
+  function rascunhoAberto_(raiz){
+    if (!raiz) return false;
+    var foco = document.activeElement;
+    if (foco && foco !== document.body && raiz.contains(foco) && /^(TEXTAREA|INPUT|SELECT)$/.test(foco.tagName)) return true;
+    return Array.prototype.some.call(raiz.querySelectorAll(".perda-box:not(.enviando)"), function(bx){
+      return Array.prototype.some.call(bx.querySelectorAll("textarea, select, input"), function(c){ return !!String(c.value || "").trim(); });
+    });
+  }
   function show(el){ el.hidden = false; }
   function hide(el){ el.hidden = true; }
 
@@ -1868,6 +1879,7 @@
     unsubMyEntries = db.collection("registros/" + me.id + "/entries").onSnapshot(function(snap){
       myEntriesRaw = snap.docs.map(function(d){ return d.data(); });
       atualizarSugestoesParceiro_();
+      if (rascunhoAberto_($("view-gerente"))){ renderMeAll(); return; } // tem gente digitando: redesenha depois
       renderPendentes_();
       renderMinhaAgenda_();
       renderMeAll();
@@ -2022,8 +2034,9 @@
       bx.querySelector(".atualiza-ok").addEventListener("click", function(){
         var t = bx.querySelector("textarea").value.trim();
         if (t.length < 3){ toast("Escreva a atualização."); return; }
-        this.disabled = true;
-        col.atualizar(id, t).then(feito("Atualização salva.")).catch(erro);
+        this.disabled = true; bx.classList.add("enviando");
+        var btn = this;
+        col.atualizar(id, t).then(feito("Atualização salva.")).catch(function(){ btn.disabled = false; bx.classList.remove("enviando"); erro(); });
       });
       return;
     }
@@ -2050,7 +2063,8 @@
       box.querySelector(".perda-ok").addEventListener("click", function(){
         var motivo = box.querySelector(".perda-motivo").value;
         if (!motivo){ toast("Escolha o motivo."); return; }
-        col.update(id, { status: "Perdida", motivo: motivo }).then(feito("Proposta marcada como perdida.")).catch(erro);
+        box.classList.add("enviando");
+        col.update(id, { status: "Perdida", motivo: motivo }).then(feito("Proposta marcada como perdida.")).catch(function(){ box.classList.remove("enviando"); erro(); });
       });
     }
   }
@@ -2519,6 +2533,7 @@
       if (unsubEntries[id]) return;
       unsubEntries[id] = db.collection("registros/" + id + "/entries").onSnapshot(function(esnap){
         entriesByGerente[id] = esnap.docs.map(function(d){ return d.data(); });
+        if (rascunhoAberto_($("view-diretor"))) return; // tem gente digitando: redesenha na próxima
         renderDiretorDashboard();
         renderResumoExecutivo();
         renderIndividualGerente();
@@ -2973,20 +2988,25 @@
         if (b.getAttribute("data-gp") === "salvar"){
           var v = card.dataset.escolha || "", obs = card.querySelector("textarea").value.trim();
           if (!v){ toast("Escolha uma das opções."); return; }
-          b.disabled = true;
+          b.disabled = true; card.classList.add("enviando");
           db.collection("gp/entries").validar(card.dataset.gid, card.dataset.id, v, obs).then(function(){
             gpEntries.forEach(function(e){ if (e.gerenteId === card.dataset.gid && e.criadoEm === card.dataset.id){ e.gpValidacao = v; e.gpObs = obs; } });
+            var eSalvo = gpEntries.filter(function(e){ return e.gerenteId === card.dataset.gid && e.criadoEm === card.dataset.id; })[0];
+            if (eSalvo && card.isConnected){
+              if (gpState.filtro === "avalidar") card.parentNode.removeChild(card);
+              else card.outerHTML = gpCardHTML_(eSalvo);
+            }
             renderGPView_();
             toast("Registrado. Obrigado!");
-          }).catch(function(){ b.disabled = false; toast("Não foi possível salvar. Tente de novo."); });
+          }).catch(function(){ b.disabled = false; card.classList.remove("enviando"); toast("Não foi possível salvar. Tente de novo."); });
         }
       });
       $("gp-filtros").addEventListener("click", function(ev){
         var b = ev.target.closest ? ev.target.closest("[data-f]") : null;
         if (!b) return;
-        gpState.filtro = b.getAttribute("data-f"); renderGPView_();
+        gpState.filtro = b.getAttribute("data-f"); renderGPView_(true);
       });
-      $("gp-produto").addEventListener("change", function(){ gpState.produto = $("gp-produto").value; renderGPView_(); });
+      $("gp-produto").addEventListener("change", function(){ gpState.produto = $("gp-produto").value; renderGPView_(true); });
     }
   }
   // ---------- resumo do GP ----------
@@ -3109,7 +3129,21 @@
     });
   }
 
-  function renderGPView_(){
+  // há resposta começada (opção trocada, texto digitado ou "Alterar" aberto)?
+  function gpRascunho_(){
+    var lista = $("gp-lista");
+    if (!lista) return false;
+    var foco = document.activeElement;
+    if (foco && lista.contains(foco) && foco.tagName === "TEXTAREA") return true;
+    return Array.prototype.some.call(lista.querySelectorAll(".gp-item"), function(c){
+      if (c.classList.contains("enviando")) return false;
+      var t = c.querySelector("textarea");
+      if (t && t.value !== t.defaultValue) return true;
+      if ((c.dataset.escolha || "") !== (c.dataset.orig || "")) return true;
+      return !!c.dataset.orig && c.classList.contains("editando");
+    });
+  }
+  function renderGPView_(forcar){
     var hoje = todayISO();
     var prods = (logins[me.id] || {}).produtos || [];
     document.querySelectorAll(".gp-produtos-txt").forEach(function(el){ el.textContent = prods.length ? prods.join(" · ") : "nenhum produto definido — fale com o Diretor de Parcerias"; });
@@ -3135,8 +3169,12 @@
       $("gp-lista").innerHTML = '<p class="empty">' + (gpState.filtro === "avalidar" ? "Nada para responder agora." : "Nada aqui.") + '</p>';
       return;
     }
-    var DIAS = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
-    $("gp-lista").innerHTML = lista.map(function(e){
+    if (!forcar && gpRascunho_()) return; // está respondendo: não apaga
+    $("gp-lista").innerHTML = lista.map(gpCardHTML_).join("");
+  }
+  function gpCardHTML_(e){
+      var hoje = todayISO();
+      var DIAS = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
       var d = new Date(e.data + "T00:00:00");
       var tipo = e.tipo === "Visitas - Retorno" ? "Retorno de cliente" : (TIPOS_PILAR(e.tipo) === "Visitas" ? "Visita de cliente" : "Corretor no stand (treinamento)");
       var o = gpOpcao_(e.gpValidacao);
@@ -3149,12 +3187,11 @@
         }).join("") +
         '<textarea rows="2" placeholder="Observação (opcional)">' + renderEscaped(e.gpObs || "") + '</textarea>' +
         '<button type="button" class="btn btn-sm gp-salvar" data-gp="salvar"' + (e.gpValidacao ? '' : ' disabled') + '>Salvar</button></div>' : '';
-      return '<div class="gp-item' + (o ? '' : ' editando') + '" data-gid="' + renderEscaped(e.gerenteId) + '" data-id="' + renderEscaped(e.criadoEm) + '" data-escolha="' + renderEscaped(e.gpValidacao || "") + '">' +
+      return '<div class="gp-item' + (o ? '' : ' editando') + '" data-orig="' + renderEscaped(e.gpValidacao || "") + '" data-gid="' + renderEscaped(e.gerenteId) + '" data-id="' + renderEscaped(e.criadoEm) + '" data-escolha="' + renderEscaped(e.gpValidacao || "") + '">' +
         '<div class="gp-cab"><strong>' + DIAS[d.getDay()] + ' ' + fmtDM(e.data) + '</strong> · ' + renderEscaped(e.estoque) + ' · ' + tipo + '</div>' +
         '<div class="gp-linha">Gerente: <strong>' + renderEscaped(e.gerenteNome) + '</strong> · Corretor/imobiliária: ' + renderEscaped(e.parceiro || "—") +
         (e.unidade ? ' · unid. ' + renderEscaped(e.unidade) : '') + (e.status === "Cancelado" ? ' <span class="st st-cancelado">gerente marcou que não aconteceu</span>' : '') + '</div>' +
         resp + form + '</div>';
-    }).join("");
   }
 
   // ---------- Minha agenda (visão do gerente) ----------
