@@ -2944,10 +2944,6 @@
           (unidadeDe_(x.e) ? ' unid. ' + renderEscaped(unidadeDe_(x.e)) : '') + ' · ' + renderEscaped(x.who) +
           ' · aberta há ' + x.dias + 'd</div>';
       }).join("") || '<p class="empty">Nenhuma proposta em aberto.</p>';
-      var padrao = motivosOrd.filter(function(m){ return porMotivo[m].n >= 2; });
-      if (padrao.length && $("pp-motivos")) $("pp-motivos").innerHTML += padrao.map(function(m){
-        return '<div class="alert-row">Padrão: ' + porMotivo[m].n + ' perdas por "' + renderEscaped(m) + '" (' + fmtBRLCurto_(porMotivo[m].vgv) + '). Histórico para argumentar campanha.</div>';
-      }).join("");
       $("pp-forecast-nota").textContent = concentracao >= 40
         ? "Risco: " + concentracao + "% do pipeline numa única proposta."
         : "";
@@ -3008,6 +3004,10 @@
     var porMotivo = {};
     perdidas.forEach(function(x){ var m = x.e.motivo || "Sem motivo informado"; if (!porMotivo[m]) porMotivo[m] = { n: 0, vgv: 0 }; porMotivo[m].n++; porMotivo[m].vgv += vgvNum_(x.e); });
     var motivosOrd = Object.keys(porMotivo).sort(function(a,b){ return porMotivo[b].vgv - porMotivo[a].vgv; });
+      var padrao = motivosOrd.filter(function(m){ return porMotivo[m].n >= 2; });
+      if (padrao.length && $("pp-motivos")) $("pp-motivos").innerHTML += padrao.map(function(m){
+        return '<div class="alert-row">Padrão: ' + porMotivo[m].n + ' perdas por "' + renderEscaped(m) + '" (' + fmtBRLCurto_(porMotivo[m].vgv) + '). Histórico para argumentar campanha.</div>';
+      }).join("");
     if ($("pp-motivos")) $("pp-motivos").innerHTML = motivosOrd.length
       ? motivosOrd.map(function(m){ return statTile(porMotivo[m].n + " · " + fmtBRLCurto_(porMotivo[m].vgv), "Perdidas: " + m); }).join("")
       : "";
