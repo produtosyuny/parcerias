@@ -19,7 +19,7 @@
 <!-- Satoshi (títulos) vem do CDN oficial da fonte, com DM Sans como alternativa
      automática caso o CDN não carregue — ver var(--titulo) em css/styles.css. -->
 <link rel="stylesheet" href="https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700&display=swap">
-<link rel="stylesheet" href="css/styles.css?v=20261216nd">
+<link rel="stylesheet" href="css/styles.css?v=20261216od">
 </head>
 <body>
 
@@ -434,8 +434,8 @@
         <div class="card">
           <h2>Período</h2>
           <div class="pill-row" id="r-period-pills">
-            <button type="button" class="pill-btn" data-period="semana" aria-pressed="true">Semana atual</button>
-            <button type="button" class="pill-btn" data-period="mes" aria-pressed="false">Mês atual</button>
+            <button type="button" class="pill-btn" data-period="semana" aria-pressed="false">Semana atual</button>
+            <button type="button" class="pill-btn" data-period="mes" aria-pressed="true">Mês atual</button>
             <button type="button" class="pill-btn" data-period="custom" aria-pressed="false">Personalizado</button>
           </div>
           <div class="custom-range" id="r-custom-range">
@@ -450,11 +450,6 @@
           <div class="stat-grid" id="r-destaques"></div>
         </div>
 
-        <div class="card">
-          <h2>Alertas</h2>
-          <p class="hint">Um gerente entra aqui quando um pilar dele está zerado enquanto outro está acima da média do time, ou quando o volume de atividade é alto mas nenhuma proposta saiu ainda.</p>
-          <div id="r-alertas"></div>
-        </div>
 
         <div class="card">
           <h2>Validação do GP</h2>
@@ -711,12 +706,12 @@
 <!-- Antes era js/db-local.js (guardava tudo só no navegador). Agora o Painel
      fala com a planilha Google Sheets via Apps Script — veja o README. Se
      quiser voltar a testar sem a planilha, troque esta linha de volta para
-     <script src="js/db-local.js?v=20261216nd"></script>. -->
-<script src="js/instalar.js?v=20261216nd"></script>
-<script src="js/db-sheets.js?v=20261216nd"></script>
+     <script src="js/db-local.js?v=20261216od"></script>. -->
+<script src="js/instalar.js?v=20261216od"></script>
+<script src="js/db-sheets.js?v=20261216od"></script>
 <!-- html2canvas: biblioteca pra tirar "print" da tela em código, usada só pelo
      botão "Exportar imagem" (ver exportarAbaComoImagem em js/app.js). -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
-<script src="js/app.js?v=20261216nd"></script>
+<script src="js/app.js?v=20261216od"></script>
 </body>
 </html>

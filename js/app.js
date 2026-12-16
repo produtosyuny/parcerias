@@ -31,7 +31,7 @@
   var dCorretoresFiltro = "";   // "" = todos | "__sem__" = não vinculados | id do gerente
   var meState = { periodo: "semana", start: null, end: null, pilarSel: null };
   var dState = { periodo: "semana", start: null, end: null, estoque: "", selected: null, knownIds: null, pilarSel: null };
-  var rState = { periodo: "semana", start: null, end: null }; // aba "Resumo" — sempre time todo, sem filtro de gerente/estoque
+  var rState = { periodo: "mes", start: null, end: null }; // aba "Resumo" — sempre time todo, sem filtro de gerente/estoque
   var iState = { periodo: "semana", start: null, end: null, gerenteId: "", funilSel: null }; // aba "Individual" — um gerente por vez
 
   function $(id){ return document.getElementById(id); }
@@ -813,7 +813,8 @@
   // rótulo em cima, valor embaixo; nada de número cortado (valor em R$ vem curto: "R$ 1,53 mi")
   function destaqueTileHTML(valueText, label, subText, emptyMsg){
     var n = (valueText == null) ? '<div class="n n-empty">' + renderEscaped(emptyMsg || "Sem dados") + '</div>' : '<div class="n">' + renderEscaped(valueText) + '</div>';
-    return '<div class="stat destaque"><div class="l">' + renderEscaped(label) + '</div>' + n + (subText ? '<div class="sub">' + renderEscaped(subText) + '</div>' : '') + '</div>';
+    var sub = subText ? '<div class="sub">' + renderEscaped(subText).replace(/▲[^)]*/g, function(m){ return '<span style="color:#1f8f5a;font-weight:700">' + m + '</span>'; }).replace(/▼[^)]*/g, function(m){ return '<span style="color:#a8402c;font-weight:700">' + m + '</span>'; }) + '</div>' : '';
+    return '<div class="stat destaque"><div class="l">' + renderEscaped(label) + '</div>' + n + sub + '</div>';
   }
   function plural_(n, um, varios){ return n + " " + (n === 1 ? um : varios); }
 
@@ -866,11 +867,20 @@
     var tot = { total: 0, ok: 0, acompanhou: 0, sozinho: 0, naoteve: 0, sem: 0 };
     nomes.forEach(function(n){ Object.keys(tot).forEach(function(k){ tot[k] += porGer[n][k]; }); });
     var validados = tot.total - tot.sem;
+    window.__gpListas = { sem: [], acompanhou: [], sozinho: [], naoteve: [], ok: [] };
+    todosRegistros_().forEach(function(x){
+      var e = x.e;
+      if (!e.data || e.data < ini || e.data > fim) return;
+      if (!(TIPOS_PILAR(e.tipo) === "Visitas" || TIPOS_PILAR(e.tipo) === "Treinamento")) return;
+      var k = e.gpValidacao && window.__gpListas.hasOwnProperty(e.gpValidacao) ? e.gpValidacao : "sem";
+      window.__gpListas[k].push(x.who + " · " + fmtDM(e.data) + " · " + e.tipo + " · " + (e.estoque || "—") + " · " + (e.parceiro || "—"));
+    });
+    function gpTile(n, l, k){ return '<div class="stat" data-gp-lista="' + k + '" style="cursor:pointer"><div class="n">' + n + '</div><div class="l">' + l + ' · toque para ver</div></div>'; }
     $("r-gp").innerHTML =
-      statTile(validados + " de " + tot.total, "Validados pelo GP") +
-      statTile(tot.acompanhou, "GP acompanhou junto") +
-      statTile(tot.sozinho, "Gerente atendeu sozinho") +
-      statTile(tot.naoteve, "Não aconteceu");
+      gpTile(validados + " de " + tot.total, "Validados pelo GP", "sem") +
+      gpTile(tot.acompanhou, "GP acompanhou junto", "acompanhou") +
+      gpTile(tot.sozinho, "Gerente atendeu sozinho", "sozinho") +
+      gpTile(tot.naoteve, "Não aconteceu", "naoteve");
     $("r-gp-lista").innerHTML = nomes.length ? nomes.map(function(n){
       var c = porGer[n], v = c.total - c.sem;
       return '<div class="alert-row"><strong>' + renderEscaped(n) + '</strong> · ' + v + "/" + c.total + ' validados · acompanhou ' + c.acompanhou + ' · sozinho ' + c.sozinho + ' · não teve ' + c.naoteve + (c.sem ? ' · aguardando GP ' + c.sem : '') + '</div>';
@@ -1315,6 +1325,22 @@
   document.addEventListener("click", function(ev){
     if (!ev.target) return;
     if (ev.target.id === "pp-forecast-export") exportarForecast_();
+    var gpCard = ev.target.closest ? ev.target.closest("[data-gp-lista]") : null;
+    if (gpCard){
+      var k2 = gpCard.getAttribute("data-gp-lista"), lista = (window.__gpListas || {})[k2] || [];
+      var titulos = { sem: "Aguardando validação do GP", acompanhou: "GP acompanhou junto", sozinho: "Gerente atendeu sozinho", naoteve: "Não aconteceu", ok: "Confirmadas pelo GP" };
+      var corpo = lista.length ? lista.map(function(l){ return '<div class="alert-row">' + renderEscaped(l) + '</div>'; }).join("") : '<p class="empty">Nenhum registro.</p>';
+      abrirJanela_(titulos[k2] + " (" + lista.length + ")", corpo, {
+        rodape: '<button type="button" class="btn btn-sm" id="gp-copiar">Copiar lista</button><button type="button" class="lnk" data-fechar>Fechar</button>'
+      });
+      var bc = $("gp-copiar");
+      if (bc) bc.addEventListener("click", function(){
+        var texto = titulos[k2] + " (" + lista.length + ")\n" + lista.join("\n");
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(texto).then(function(){ toast("Lista copiada."); });
+        else prompt("Copie a lista:", texto);
+      });
+      return;
+    }
     if (ev.target.id === "pp-pipeline-copy"){
       var abertas = window.__ppAbertas || [];
       var porGer = {};
