@@ -19,7 +19,7 @@
 <!-- Satoshi (títulos) vem do CDN oficial da fonte, com DM Sans como alternativa
      automática caso o CDN não carregue — ver var(--titulo) em css/styles.css. -->
 <link rel="stylesheet" href="https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700&display=swap">
-<link rel="stylesheet" href="css/styles.css?v=20261216dd">
+<link rel="stylesheet" href="css/styles.css?v=20261216ed">
 </head>
 <body>
 
@@ -565,6 +565,13 @@
       </section>
 
       <section id="d-propostas" hidden>
+        <div class="card" id="pp-forecast-card">
+          <h2>Forecast de Parcerias</h2>
+          <p class="hint" id="pp-forecast-sub"></p>
+          <div class="stat-grid" id="pp-forecast"></div>
+          <div id="pp-forecast-lista"></div>
+          <p class="hint" id="pp-forecast-nota"></p>
+        </div>
         <div class="card">
           <h2>Propostas em aberto</h2>
           <p class="hint">Sai daqui quando vira venda ou é marcada como perdida.</p>
@@ -702,12 +709,12 @@
 <!-- Antes era js/db-local.js (guardava tudo só no navegador). Agora o Painel
      fala com a planilha Google Sheets via Apps Script — veja o README. Se
      quiser voltar a testar sem a planilha, troque esta linha de volta para
-     <script src="js/db-local.js?v=20261216dd"></script>. -->
-<script src="js/instalar.js?v=20261216dd"></script>
-<script src="js/db-sheets.js?v=20261216dd"></script>
+     <script src="js/db-local.js?v=20261216ed"></script>. -->
+<script src="js/instalar.js?v=20261216ed"></script>
+<script src="js/db-sheets.js?v=20261216ed"></script>
 <!-- html2canvas: biblioteca pra tirar "print" da tela em código, usada só pelo
      botão "Exportar imagem" (ver exportarAbaComoImagem em js/app.js). -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
-<script src="js/app.js?v=20261216dd"></script>
+<script src="js/app.js?v=20261216ed"></script>
 </body>
 </html>
