@@ -2883,7 +2883,7 @@
     }
     var forecast = abertas.reduce(function(s2, x){ return s2 + vgvNum_(x.e) * probForecast_(x.dias); }, 0);
     if ($("pp-forecast")){
-      $("pp-forecast-sub").textContent = "Pipeline ponderado pela idade de cada proposta frente ao ciclo médio de venda (" + ciclo + " dias) e à taxa de ganho entre decididas (" + Math.round(winRate * 100) + "%).";
+      $("pp-forecast-sub").textContent = "Ponderado por idade vs ciclo de venda (" + ciclo + "d) e taxa de ganho (" + Math.round(winRate * 100) + "%).";
       $("pp-forecast").innerHTML =
         statTile(fmtBRLCurto_(forecast), "Forecast ponderado") +
         statTile(fmtBRLCurto_(totalAberto), "Pipeline em aberto (" + abertas.length + ")") +
@@ -2892,11 +2892,11 @@
         var p = Math.round(probForecast_(x.dias) * 100);
         return '<div class="alert-row"><strong>' + fmtBRLCurto_(vgvNum_(x.e)) + '</strong> · ' + renderEscaped(x.e.estoque || "—") +
           (unidadeDe_(x.e) ? ' unid. ' + renderEscaped(unidadeDe_(x.e)) : '') + ' · ' + renderEscaped(x.who) +
-          ' · aberta há ' + x.dias + 'd · probabilidade ' + p + '% · ponderado <strong>' + fmtBRLCurto_(vgvNum_(x.e) * probForecast_(x.dias)) + '</strong></div>';
+          ' · ' + x.dias + 'd · ' + p + '% · <strong>' + fmtBRLCurto_(vgvNum_(x.e) * probForecast_(x.dias)) + '</strong></div>';
       }).join("") || '<p class="empty">Nenhuma proposta em aberto.</p>';
       $("pp-forecast-nota").textContent = concentracao >= 40
-        ? "Risco declarado: " + concentracao + "% do pipeline está numa única proposta. O forecast ponderado já desconta idade e histórico; o pipeline é o teto, não a previsão."
-        : "O forecast ponderado já desconta idade e histórico; o pipeline é o teto, não a previsão.";
+        ? "Risco: " + concentracao + "% do pipeline numa única proposta."
+        : "";
     }
     var decididas = fechadas.length + perdidas.length;
     $("pp-resumo").innerHTML =
