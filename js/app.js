@@ -831,12 +831,30 @@
     linhas.push("Mais visitas: " + (r.campeaoVisitas ? r.campeaoVisitas.nome + " (" + plural_(r.campeaoVisitas.visitas, "visita", "visitas") + ")" : "nenhuma visita registrada"));
     linhas.push("Mais treinamentos: " + (r.campeaoTreino ? r.campeaoTreino.nome + " (" + plural_(r.campeaoTreino.treinamentos, "treinamento", "treinamentos") + ")" : "nenhum treinamento registrado"));
     linhas.push("Propostas no período: " + r.totals.propostas + " (" + fmtBRL(r.totals.vgvPropostas) + " ainda em aberto)" + deltaTextoSimples_(r.totals.propostas, r.totalsPrev.propostas));
-    linhas.push("");
-    if (r.alertas.length){
-      linhas.push("Alertas:");
-      r.alertas.forEach(function(a){ linhas.push("- " + a.gerente + ": " + a.texto); });
-    } else {
-      linhas.push("Alertas: nenhum — time equilibrado nos 4 pilares no período.");
+    var abertasR = window.__ppAbertas || [];
+    if (abertasR.length){
+      var pipeR = abertasR.reduce(function(s2, x){ return s2 + vgvNum_(x.e); }, 0);
+      linhas.push("");
+      linhas.push("TRATATIVAS ATIVAS PARCERIAS");
+      var porGerR = {};
+      abertasR.forEach(function(x){ if (!porGerR[x.who]) porGerR[x.who] = []; porGerR[x.who].push(x); });
+      Object.keys(porGerR).sort().forEach(function(g){
+        linhas.push("");
+        linhas.push(g.toUpperCase());
+        porGerR[g].sort(function(a,b){ return vgvNum_(b.e) - vgvNum_(a.e); }).forEach(function(x){
+          var un = unidadeDe_(x.e), u = ultimaTratativa_(x.e);
+          linhas.push((un ? un + " " : "") + (x.e.estoque || "") + " - " + vgvNum_(x.e).toLocaleString("pt-BR"));
+          if (u && u.texto){
+            var resumo = String(u.texto).replace(/\s+/g, " ").trim();
+            var corte = resumo.indexOf(". ");
+            if (corte > 40) resumo = resumo.slice(0, corte + 1);
+            if (resumo.length > 110) resumo = resumo.slice(0, 107).trim() + "…";
+            linhas.push(resumo);
+          }
+        });
+      });
+      linhas.push("");
+      linhas.push("Pipeline total: " + pipeR.toLocaleString("pt-BR") + " (" + abertasR.length + " tratativas)");
     }
     return linhas.join("\n");
   }
