@@ -1375,7 +1375,7 @@
       return {
         estoques: (Array.isArray(json.estoques) && json.estoques.length) ? json.estoques : DEFAULT_CONFIG.estoques,
         metasDefault: (json.metasDefault && typeof json.metasDefault === "object") ? json.metasDefault : DEFAULT_CONFIG.metasDefault,
-        metaVgvMensal: Number(json.metaVgvMensal) || 3000000
+        metaVgvMensal: Number(json.metaVgvMensal) || 3000000, produtosFoco: Array.isArray(json.produtosFoco) ? json.produtosFoco : []
       };
     }).catch(function(){
       // most likely opened as a file:// URL (fetch of local files is blocked
@@ -1938,7 +1938,8 @@
           salvar = col.add(entry);
         }
         salvar.then(function(){
-          toast(editando ? "Alteração salva." : (entry.status === "Agendado" ? "Agendado. Depois da data, confirme se aconteceu." : "Registrado."));
+          var foco = (CONFIG.produtosFoco || []).indexOf(entry.estoque) >= 0;
+          toast(editando ? "Alteração salva." : (foco ? "Parabéns! " + entry.estoque + " é produto foco. Registrado." : (entry.status === "Agendado" ? "Agendado. Depois da data, confirme se aconteceu." : "Registrado.")));
           sairDoModoEdicao_();
           limparForm_();
           btn.disabled = false;
@@ -2943,6 +2944,10 @@
           (unidadeDe_(x.e) ? ' unid. ' + renderEscaped(unidadeDe_(x.e)) : '') + ' · ' + renderEscaped(x.who) +
           ' · aberta há ' + x.dias + 'd</div>';
       }).join("") || '<p class="empty">Nenhuma proposta em aberto.</p>';
+      var padrao = motivosOrd.filter(function(m){ return porMotivo[m].n >= 2; });
+      if (padrao.length && $("pp-motivos")) $("pp-motivos").innerHTML += padrao.map(function(m){
+        return '<div class="alert-row">Padrão: ' + porMotivo[m].n + ' perdas por "' + renderEscaped(m) + '" (' + fmtBRLCurto_(porMotivo[m].vgv) + '). Histórico para argumentar campanha.</div>';
+      }).join("");
       $("pp-forecast-nota").textContent = concentracao >= 40
         ? "Risco: " + concentracao + "% do pipeline numa única proposta."
         : "";
@@ -3015,7 +3020,7 @@
   // ---------- Parceiros ----------
   // O que importa aqui é visita, proposta e venda. Quem só fez treinamento
   // fica escondido por padrão (caixinha pra mostrar).
-  var parOrd = { k: "vgv", dir: "desc" };
+  var parOrd = { k: "trabalho", dir: "desc" };
   var parState = { soTreino: false };
   function renderParceirosTab(){
     if (!me || me.papel !== "diretor" || !$("par-lista")) return;
@@ -3045,6 +3050,7 @@
       });
       r.gerentes = Object.keys(r.ger).join(", ");
       r.dias = r.ultimo ? diasEntre_(r.ultimo, hoje) : 9999;
+      r.trabalho = r.visitas + r.treinos + r.propostas + r.vendas;
       r.soTreino = (r.visitas + r.propostas + r.vendas) === 0;
       return r;
     }).filter(function(r){ return (r.visitas + r.treinos + r.propostas + r.vendas) > 0; });
@@ -3077,7 +3083,8 @@
           if (!r.ultimo) return "—";
           var cls = r.dias > 15 ? "idade alta" : (r.dias > 7 ? "idade media" : "idade");
           return fmtDM(r.ultimo) + ' <span class="' + cls + '">' + (r.dias === 0 ? "hoje" : r.dias + "d") + '</span>'; } },
-      { k: "treinos", label: "Treinos", num: true }
+      { k: "treinos", label: "Treinos", num: true },
+      { k: "trabalho", label: "Trabalho", num: true }
     ], visiveis, parOrd, { rerender: renderParceirosTab });
   }
 
