@@ -883,6 +883,7 @@
       if (!e.data || e.data < ini || e.data > fim) return;
       if (!(TIPOS_PILAR(e.tipo) === "Visitas" || TIPOS_PILAR(e.tipo) === "Treinamento")) return;
       if (e.status === "Cancelado") return;
+      if (e.data > todayISO()) return;
       if (!porGer[x.who]) porGer[x.who] = { total: 0, ok: 0, acompanhou: 0, sozinho: 0, naoteve: 0, sem: 0 };
       var c = porGer[x.who]; c.total++;
       if (e.gpValidacao && c.hasOwnProperty(e.gpValidacao)) c[e.gpValidacao]++; else c.sem++;
@@ -897,6 +898,7 @@
       if (!e.data || e.data < ini || e.data > fim) return;
       if (!(TIPOS_PILAR(e.tipo) === "Visitas" || TIPOS_PILAR(e.tipo) === "Treinamento")) return;
       if (e.status === "Cancelado") return;
+      if (e.data > todayISO()) return;
       var k = e.gpValidacao && window.__gpListas.hasOwnProperty(e.gpValidacao) ? e.gpValidacao : "sem";
       window.__gpListas[k].push(x.who + " · " + fmtDM(e.data) + " · " + e.tipo + " · " + (e.estoque || "—") + " · " + (e.parceiro || "—"));
     });
@@ -2009,7 +2011,7 @@
       myEntriesRaw = snap.docs.map(function(d){ return d.data(); });
       atualizarSugestoesParceiro_();
       if (rascunhoAberto_($("view-gerente"))){ renderMeAll(); return; } // tem gente digitando: redesenha depois
-      renderPendentes_();
+      renderPendentes_(); renderMeParceiros();
       renderMinhaAgenda_();
       renderMeAll();
       renderMeLog(myEntriesRaw);
@@ -2600,6 +2602,52 @@
       (c.origem ? '<div class="cc-foot">Chegou por: ' + renderEscaped(c.origem) + '</div>' : '') +
       '<div class="cc-foot">Cadastrado em ' + renderEscaped(c.dataCadastro || "—") + '</div>' +
     '</div>';
+  }
+
+  function renderMeParceiros(){
+    var box = $("g-parceiros-lista");
+    if (!box || !me || me.papel !== "gerente") return;
+    var hoje = hojeISO_();
+    var linhas = agruparParceiros_(myEntriesRaw).map(function(g){
+      var r = { nome: g.nome, visitas: 0, treinos: 0, propostas: 0, vendas: 0, ultimo: null, entry: null };
+      g.entries.forEach(function(e){
+        if (!(contaComoFeito_(e) || e.tipo === "Venda - Proposta")) return;
+        var p = TIPOS_PILAR(e.tipo);
+        if (p === "Visitas") r.visitas++; else if (p === "Treinamento") r.treinos++;
+        else if (e.tipo === "Venda - Proposta") r.propostas++; else if (e.tipo === "Venda - Venda") r.vendas++;
+        var u = e.data;
+        (e.atualizacoes || []).forEach(function(a){ var d = String(a.em || "").slice(0,10); if (d && (!u || d > u)) u = d; });
+        if (u && u <= hoje && (!r.ultimo || u > r.ultimo)){ r.ultimo = u; r.entry = e; }
+      });
+      r.dias = r.ultimo ? diasEntre_(r.ultimo, hoje) : 9999;
+      r.trabalho = r.visitas + r.treinos + r.propostas + r.vendas;
+      return r;
+    }).filter(function(r){ return r.trabalho > 0; })
+      .sort(function(a,b){ var da = a.dias > 15 ? 0 : 1, db = b.dias > 15 ? 0 : 1; return da - db || b.dias - a.dias || b.trabalho - a.trabalho; });
+    if (!linhas.length){ box.innerHTML = '<p class="empty">Nenhum parceiro ainda. Registre uma visita ou treinamento e ele aparece aqui.</p>'; return; }
+    box.innerHTML = linhas.map(function(r){
+      var dormente = r.dias > 15 && r.dias < 9999;
+      return '<div class="parada" data-nome="' + renderEscaped(r.nome) + '" data-id="' + renderEscaped(r.entry && r.entry.criadoEm || "") + '">' +
+        '<div class="gp-cab"><strong>' + renderEscaped(r.nome) + '</strong>' + (dormente ? ' <span class="idade alta">' + r.dias + 'd sem contato</span>' : '') + '</div>' +
+        '<div class="gp-linha">' + r.visitas + ' visita(s) · ' + r.treinos + ' treino(s) · ' + r.propostas + ' proposta(s) · ' + r.vendas + ' venda(s) · último contato ' + (r.ultimo ? fmtDM(r.ultimo) : "—") + '</div>' +
+        '<div class="parada-acoes">' +
+          '<button type="button" class="btn btn-sm" data-parc-tab="liguei">Liguei</button>' +
+          '<button type="button" class="btn secondary btn-sm" data-parc-tab="mensagem">Mandei mensagem</button>' +
+        '</div></div>';
+    }).join("");
+    if (!box.dataset.ok){
+      box.dataset.ok = "1";
+      box.addEventListener("click", function(ev){
+        var b = ev.target.closest ? ev.target.closest("[data-parc-tab]") : null;
+        if (!b) return;
+        var card = b.closest(".parada"), id = card.getAttribute("data-id"), acao = b.getAttribute("data-parc-tab");
+        if (!id){ toast("Sem registro para atualizar."); return; }
+        b.disabled = true;
+        db.collection("registros/" + me.id + "/entries").atualizar(id, "Contato com o parceiro: " + (acao === "liguei" ? "liguei" : "mandei mensagem") + ".")
+          .then(function(){ toast("Contato registrado. Carteira viva."); })
+          .catch(function(){ b.disabled = false; toast("Não consegui registrar. Tente de novo."); });
+      });
+    }
   }
 
   // -- visão do gerente: só os corretores que escolheram ele --
