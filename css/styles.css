@@ -491,3 +491,12 @@ body.com-janela{overflow:hidden}
 .gpr-tab td.txt{min-width:0}
 .janela-dica{margin:0 10px 0 0; display:inline}
 .st-ganha{background:var(--green-soft); color:var(--green)}
+
+/* propostas no celular: tabela cabe na tela, sem rolagem lateral */
+@media (max-width:640px){
+  #d-propostas .table-wrap{overflow-x:visible}
+  #d-propostas .prod-table{font-size:12.5px; table-layout:fixed; width:100%}
+  #d-propostas .prod-table th, #d-propostas .prod-table td{padding:8px 5px; white-space:normal; word-break:break-word; text-align:left}
+  #d-propostas .lista-table td.txt{min-width:0}
+  #d-propostas .prod-table th:nth-child(5), #d-propostas .prod-table td:nth-child(5){display:none}
+}

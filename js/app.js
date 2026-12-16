@@ -2899,6 +2899,8 @@
   }
 
   // ---------- Propostas ----------
+  var ppFechOrd = { k: "venda", dir: "desc" };
+  var ppFechOrd = { k: "venda", dir: "desc" };
   var ppOrd = { k: "dias", dir: "desc" };
   function renderPropostasTab(){
     if (!me || me.papel !== "diretor" || !$("pp-abertas")) return;
@@ -2984,11 +2986,20 @@
         parceiro: x.e.parceiro || "—", valor: vgvNum_(x.e), parada: diasSemAtualizar_(x.e), tratativa: u ? u.texto : "", _x: x };
     }), ppOrd, { extraTh: true, extraTd: function(r){ return botaoProp(r._x, "perdida", "Perdida"); }, rerender: renderPropostasTab,
       subRow: function(r){ return '<span class="sub-rotulo">Última tratativa</span> ' + tratativaHTML_(r._x.e, { gid: r._x.gid, aberta: true }); } });
-    $("pp-fechadas").innerHTML = fechadas.length
-      ? '<table class="prod-table lista-table">' + cab.replace("%s", "Virou venda") + '<tbody>' + fechadas.map(function(x){
-          var v = convertidas[x.e.criadoEm].e; return linhaProp(x, fmtDM(v.data) + " (" + Math.max(0, diasEntre_(x.e.data, v.data)) + "d)");
-        }).join("") + '</tbody></table>'
-      : '<p class="empty">Nenhuma proposta ligada a uma venda ainda.</p>';
+    if (!fechadas.length) $("pp-fechadas").innerHTML = '<p class="empty">Nenhuma proposta ligada a uma venda ainda.</p>';
+    else tabelaOrdenavel_($("pp-fechadas"), [
+      { k: "data", label: "Data", html: function(x){ return fmtDM(x.data); } },
+      { k: "venda", label: "Virou venda", html: function(x){ return fmtDM(x.venda) + " (" + x.ciclo + "d)"; } },
+      { k: "gerente", label: "Gerente", txt: true },
+      { k: "produto", label: "Produto", txt: true },
+      { k: "unidade", label: "Unid." },
+      { k: "parceiro", label: "Parceiro", txt: true },
+      { k: "valor", label: "Valor", num: true, html: function(x){ return fmtBRLCurto_(x.valor); } }
+    ], fechadas.map(function(x){
+      var v = convertidas[x.e.criadoEm].e;
+      return { data: x.e.data, venda: v.data, ciclo: Math.max(0, diasEntre_(x.e.data, v.data)), gerente: x.who,
+        produto: x.e.estoque || "—", unidade: unidadeDe_(x.e) || "—", parceiro: x.e.parceiro || "—", valor: vgvNum_(x.e) };
+    }), ppFechOrd, { rerender: renderPropostasTab });
     var porMotivo = {};
     perdidas.forEach(function(x){ var m = x.e.motivo || "Sem motivo informado"; if (!porMotivo[m]) porMotivo[m] = { n: 0, vgv: 0 }; porMotivo[m].n++; porMotivo[m].vgv += vgvNum_(x.e); });
     var motivosOrd = Object.keys(porMotivo).sort(function(a,b){ return porMotivo[b].vgv - porMotivo[a].vgv; });
