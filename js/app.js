@@ -882,6 +882,7 @@
       var e = x.e;
       if (!e.data || e.data < ini || e.data > fim) return;
       if (!(TIPOS_PILAR(e.tipo) === "Visitas" || TIPOS_PILAR(e.tipo) === "Treinamento")) return;
+      if (e.status === "Cancelado") return;
       if (!porGer[x.who]) porGer[x.who] = { total: 0, ok: 0, acompanhou: 0, sozinho: 0, naoteve: 0, sem: 0 };
       var c = porGer[x.who]; c.total++;
       if (e.gpValidacao && c.hasOwnProperty(e.gpValidacao)) c[e.gpValidacao]++; else c.sem++;
@@ -895,6 +896,7 @@
       var e = x.e;
       if (!e.data || e.data < ini || e.data > fim) return;
       if (!(TIPOS_PILAR(e.tipo) === "Visitas" || TIPOS_PILAR(e.tipo) === "Treinamento")) return;
+      if (e.status === "Cancelado") return;
       var k = e.gpValidacao && window.__gpListas.hasOwnProperty(e.gpValidacao) ? e.gpValidacao : "sem";
       window.__gpListas[k].push(x.who + " · " + fmtDM(e.data) + " · " + e.tipo + " · " + (e.estoque || "—") + " · " + (e.parceiro || "—"));
     });
