@@ -1326,7 +1326,13 @@
         porGer[g].sort(function(a,b){ return vgvNum_(b.e) - vgvNum_(a.e); }).forEach(function(x){
           var un = unidadeDe_(x.e), u = ultimaTratativa_(x.e);
           linhas.push((un ? un + " " : "") + (x.e.estoque || "") + " - " + vgvNum_(x.e).toLocaleString("pt-BR"));
-          if (u && u.texto) linhas.push(u.texto);
+          if (u && u.texto){
+            var resumo = String(u.texto).replace(/\s+/g, " ").trim();
+            var corte = resumo.indexOf(". ");
+            if (corte > 40) resumo = resumo.slice(0, corte + 1);
+            if (resumo.length > 110) resumo = resumo.slice(0, 107).trim() + "…";
+            linhas.push(resumo);
+          }
         });
         linhas.push("");
       });
