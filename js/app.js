@@ -2939,7 +2939,7 @@
         var p = Math.round(probForecast_(x.dias) * 100);
         return '<div class="alert-row"><strong>' + fmtBRLCurto_(vgvNum_(x.e)) + '</strong> · ' + renderEscaped(x.e.estoque || "—") +
           (unidadeDe_(x.e) ? ' unid. ' + renderEscaped(unidadeDe_(x.e)) : '') + ' · ' + renderEscaped(x.who) +
-          ' · ' + x.dias + 'd · ' + p + '% · <strong>' + fmtBRLCurto_(vgvNum_(x.e) * probForecast_(x.dias)) + '</strong></div>';
+          ' · aberta há ' + x.dias + 'd</div>';
       }).join("") || '<p class="empty">Nenhuma proposta em aberto.</p>';
       $("pp-forecast-nota").textContent = concentracao >= 40
         ? "Risco: " + concentracao + "% do pipeline numa única proposta."
