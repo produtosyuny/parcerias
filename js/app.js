@@ -1312,8 +1312,11 @@
     var group = container.querySelector(".tabs");
     if (!group) return;
     var tabs = group.querySelectorAll(".tab");
-    tabs.forEach(function(t, i){ t.setAttribute("aria-selected", i === 0 ? "true" : "false"); });
-    container.querySelectorAll(":scope > section").forEach(function(sec, i){ sec.hidden = i !== 0; });
+    var alvo = (location.hash || "").replace("#", "");
+    var idx = 0;
+    tabs.forEach(function(t, i){ if (t.getAttribute("data-tab") === alvo) idx = i; });
+    tabs.forEach(function(t, i){ t.setAttribute("aria-selected", i === idx ? "true" : "false"); });
+    container.querySelectorAll(":scope > section").forEach(function(sec, i){ sec.hidden = i !== idx; });
   }
 
   // ---------- config (data/config.json) ----------
