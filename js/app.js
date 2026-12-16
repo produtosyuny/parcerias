@@ -831,7 +831,9 @@
     linhas.push("Mais visitas: " + (r.campeaoVisitas ? r.campeaoVisitas.nome + " (" + plural_(r.campeaoVisitas.visitas, "visita", "visitas") + ")" : "nenhuma visita registrada"));
     linhas.push("Mais treinamentos: " + (r.campeaoTreino ? r.campeaoTreino.nome + " (" + plural_(r.campeaoTreino.treinamentos, "treinamento", "treinamentos") + ")" : "nenhum treinamento registrado"));
     linhas.push("Propostas no período: " + r.totals.propostas + " (" + fmtBRL(r.totals.vgvPropostas) + " ainda em aberto)" + deltaTextoSimples_(r.totals.propostas, r.totalsPrev.propostas));
-    var abertasR = window.__ppAbertas || [];
+    var convR = {};
+    todosRegistros_().forEach(function(x){ if (x.e.tipo === "Venda - Venda" && x.e.convertidaDeProposta) convR[x.e.convertidaDeProposta] = true; });
+    var abertasR = todosRegistros_().filter(function(x){ return x.e.tipo === "Venda - Proposta" && !(x.e.criadoEm && convR[x.e.criadoEm]) && x.e.status !== "Perdida"; });
     if (abertasR.length){
       var pipeR = abertasR.reduce(function(s2, x){ return s2 + vgvNum_(x.e); }, 0);
       linhas.push("");
