@@ -899,15 +899,6 @@
       destaqueTileHTML(r.campeaoVisitas ? r.campeaoVisitas.nome : null, "Mais visitas", r.campeaoVisitas ? plural_(r.campeaoVisitas.visitas, "visita", "visitas") : "", "Nenhuma visita") +
       destaqueTileHTML(r.campeaoTreino ? r.campeaoTreino.nome : null, "Mais treinamentos", r.campeaoTreino ? plural_(r.campeaoTreino.treinamentos, "treinamento", "treinamentos") : "", "Nenhum treinamento");
 
-    if (!r.temGerentes){
-      $("r-alertas").innerHTML = '<p class="empty">Ainda não há gerentes cadastrados.</p>';
-    } else if (r.alertas.length){
-      $("r-alertas").innerHTML = r.alertas.map(function(a){
-        return '<div class="alert-row"><strong>' + renderEscaped(a.gerente) + '</strong> — ' + renderEscaped(a.texto) + '</div>';
-      }).join("");
-    } else {
-      $("r-alertas").innerHTML = '<div class="alert-row ok">Nenhum alerta neste período — time equilibrado nos 4 pilares.</div>';
-    }
     renderGPValidacaoResumo_();
 
     $("r-text-preview").textContent = buildResumoText(r);
