@@ -1367,12 +1367,12 @@
       var porGer = {};
       abertas.forEach(function(x){ if (!porGer[x.who]) porGer[x.who] = []; porGer[x.who].push(x); });
       var total = abertas.reduce(function(s2, x){ return s2 + vgvNum_(x.e); }, 0);
-      var linhas = ["TRATATIVAS ATIVAS PARCERIAS", ""];
+      var linhas = ["*TRATATIVAS ATIVAS PARCERIAS*", ""];
       Object.keys(porGer).sort().forEach(function(g){
-        linhas.push(g.toUpperCase());
+        linhas.push("*" + g.toUpperCase() + "*");
         porGer[g].sort(function(a,b){ return vgvNum_(b.e) - vgvNum_(a.e); }).forEach(function(x){
           var un = unidadeDe_(x.e), u = ultimaTratativa_(x.e);
-          linhas.push((un ? un + " " : "") + (x.e.estoque || "") + " - " + vgvNum_(x.e).toLocaleString("pt-BR"));
+          linhas.push((un ? un + " " : "") + (x.e.estoque || "") + " - *" + vgvNum_(x.e).toLocaleString("pt-BR") + "*");
           if (u && u.texto){
             var resumo = String(u.texto).replace(/\s+/g, " ").trim();
             var corte = resumo.indexOf(". ");
@@ -1383,7 +1383,7 @@
         });
         linhas.push("");
       });
-      linhas.push("Pipeline total: " + total.toLocaleString("pt-BR") + " (" + abertas.length + " tratativas)");
+      linhas.push("*Pipeline total: " + total.toLocaleString("pt-BR") + " (" + abertas.length + " tratativas)*");
       var texto = linhas.join("\n");
       function ok(){ toast("Pipeline copiado. Cola no WhatsApp."); }
       if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(texto).then(ok).catch(function(){ prompt("Copie o pipeline:", texto); });
