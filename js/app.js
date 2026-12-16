@@ -2324,10 +2324,19 @@
     var box = $("g-pendentes");
     if (!box || !me) return;
     var pend = myEntriesRaw.filter(aConfirmar_).sort(function(a,b){ return (a.data||"").localeCompare(b.data||""); });
-    box.hidden = !pend.length;
-    if (!pend.length){ box.innerHTML = ""; return; }
-    box.innerHTML = '<h2>Confirme o que aconteceu (' + pend.length + ')</h2><p class="hint">Estavam agendados e a data já chegou. Só entram nos números depois de confirmados.</p>' +
-      pend.map(function(e){ return registroRowHTML(e, { gid: me.id, podeEditar: true }); }).join("");
+    var hojeP = hojeISO_();
+    var dormentesMeus = (me.papel === "gerente" ? agruparParceiros_(myEntriesRaw) : []).map(function(g){
+      var ultimo = null;
+      g.entries.forEach(function(e){ if ((contaComoFeito_(e) || e.tipo === "Venda - Proposta") && e.data && e.data <= hojeP && (!ultimo || e.data > ultimo)) ultimo = e.data; });
+      return { nome: g.nome, ultimo: ultimo, dias: ultimo ? diasEntre_(ultimo, hojeP) : 0 };
+    }).filter(function(r){ return r.ultimo && r.dias > 15; }).sort(function(a,b){ return b.dias - a.dias; });
+    box.hidden = !pend.length && !dormentesMeus.length;
+    if (box.hidden){ box.innerHTML = ""; return; }
+    box.innerHTML =
+      (dormentesMeus.length ? '<h2>Parceiro há mais de 15 dias sem contato (' + dormentesMeus.length + ')</h2><p class="hint">Já teve visita, treino, proposta ou venda com você. Um contato mantém a carteira viva.</p>' +
+        dormentesMeus.map(function(r){ return '<div class="alert-row"><strong>' + renderEscaped(r.nome) + '</strong> · último contato ' + fmtDM(r.ultimo) + ' <span class="idade alta">' + r.dias + 'd</span></div>'; }).join("") : "") +
+      (pend.length ? '<h2>Confirme o que aconteceu (' + pend.length + ')</h2><p class="hint">Estavam agendados e a data já chegou. Só entram nos números depois de confirmados.</p>' +
+        pend.map(function(e){ return registroRowHTML(e, { gid: me.id, podeEditar: true }); }).join("") : "");
   }
 
   function logRowHTML(e, who){
@@ -2820,6 +2829,12 @@
           var v = convertidas[x.e.criadoEm].e; return linhaProp(x, fmtDM(v.data) + " (" + Math.max(0, diasEntre_(x.e.data, v.data)) + "d)");
         }).join("") + '</tbody></table>'
       : '<p class="empty">Nenhuma proposta ligada a uma venda ainda.</p>';
+    var porMotivo = {};
+    perdidas.forEach(function(x){ var m = x.e.motivo || "Sem motivo informado"; if (!porMotivo[m]) porMotivo[m] = { n: 0, vgv: 0 }; porMotivo[m].n++; porMotivo[m].vgv += vgvNum_(x.e); });
+    var motivosOrd = Object.keys(porMotivo).sort(function(a,b){ return porMotivo[b].vgv - porMotivo[a].vgv; });
+    if ($("pp-motivos")) $("pp-motivos").innerHTML = motivosOrd.length
+      ? motivosOrd.map(function(m){ return statTile(porMotivo[m].n + " · " + fmtBRLCurto_(porMotivo[m].vgv), "Perdidas: " + m); }).join("")
+      : "";
     $("pp-perdidas").innerHTML = perdidas.length
       ? '<table class="prod-table lista-table">' + cab.replace("%s", "Perdida") + '<tbody>' + perdidas.map(function(x){ return linhaProp(x, "—"); }).join("") + '</tbody></table>'
       : '<p class="empty">Nenhuma proposta marcada como perdida.</p>';
@@ -2868,6 +2883,13 @@
       statTile(linhas.filter(function(r){ return r.propostas > 0; }).length, "Com proposta") +
       statTile(linhas.filter(function(r){ return r.vendas > 0; }).length, "Com venda") +
       statTile(comNegocio.filter(function(r){ return r.dias > 15 && r.dias < 9999; }).length, "Mais de 15 dias sem contato");
+    var dormentes = linhas.filter(function(r){ return r.dias > 15 && r.dias < 9999; }).sort(function(a,b){ return b.dias - a.dias; });
+    if ($("par-alerta")) $("par-alerta").innerHTML = dormentes.length
+      ? '<h3 style="margin-top:4px">Alerta: parceiro há mais de 15 dias sem contato (' + dormentes.length + ')</h3>' +
+        dormentes.map(function(r){ return '<div class="alert-row"><strong>' + renderEscaped(r.nome) + '</strong> · ' + renderEscaped(r.gerentes || "—") +
+          ' · último contato ' + fmtDM(r.ultimo) + ' <span class="idade alta">' + r.dias + 'd</span>' +
+          ' · ' + r.visitas + ' visita(s), ' + r.treinos + ' treino(s), ' + r.propostas + ' proposta(s), ' + r.vendas + ' venda(s)</div>'; }).join("")
+      : '<div class="alert-row ok">Nenhum parceiro há mais de 15 dias sem contato.</div>';
     var visiveis = parState.soTreino ? linhas : comNegocio;
     if (!visiveis.length){ $("par-lista").innerHTML = '<p class="empty">Nenhum parceiro com visita, proposta ou venda ainda.</p>'; return; }
     tabelaOrdenavel_($("par-lista"), [
