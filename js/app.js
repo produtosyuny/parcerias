@@ -848,6 +848,34 @@
     return " (" + (pct > 0 ? "▲" : "▼") + " " + Math.abs(pct) + "% vs. período anterior)";
   }
 
+
+  function renderGPValidacaoResumo_(){
+    if (!$("r-gp")) return;
+    var b = periodBounds(rState);
+    var ini = b.start.toISOString().slice(0,10), fim = b.end.toISOString().slice(0,10);
+    var porGer = {};
+    todosRegistros_().forEach(function(x){
+      var e = x.e;
+      if (!e.data || e.data < ini || e.data > fim) return;
+      if (!(TIPOS_PILAR(e.tipo) === "Visitas" || TIPOS_PILAR(e.tipo) === "Treinamento")) return;
+      if (!porGer[x.who]) porGer[x.who] = { total: 0, ok: 0, acompanhou: 0, sozinho: 0, naoteve: 0, sem: 0 };
+      var c = porGer[x.who]; c.total++;
+      if (e.gpValidacao && c.hasOwnProperty(e.gpValidacao)) c[e.gpValidacao]++; else c.sem++;
+    });
+    var nomes = Object.keys(porGer).sort();
+    var tot = { total: 0, ok: 0, acompanhou: 0, sozinho: 0, naoteve: 0, sem: 0 };
+    nomes.forEach(function(n){ Object.keys(tot).forEach(function(k){ tot[k] += porGer[n][k]; }); });
+    var validados = tot.total - tot.sem;
+    $("r-gp").innerHTML =
+      statTile(validados + " de " + tot.total, "Validados pelo GP") +
+      statTile(tot.acompanhou, "GP acompanhou junto") +
+      statTile(tot.sozinho, "Gerente atendeu sozinho") +
+      statTile(tot.naoteve, "Não aconteceu");
+    $("r-gp-lista").innerHTML = nomes.length ? nomes.map(function(n){
+      var c = porGer[n], v = c.total - c.sem;
+      return '<div class="alert-row"><strong>' + renderEscaped(n) + '</strong> · ' + v + "/" + c.total + ' validados · acompanhou ' + c.acompanhou + ' · sozinho ' + c.sozinho + ' · não teve ' + c.naoteve + (c.sem ? ' · aguardando GP ' + c.sem : '') + '</div>';
+    }).join("") : '<p class="empty">Sem visitas ou treinamentos no período.</p>';
+  }
   function renderResumoExecutivo(){
     if (!me || me.papel !== "diretor") return;
     var r = computeResumo();
@@ -870,6 +898,7 @@
     } else {
       $("r-alertas").innerHTML = '<div class="alert-row ok">Nenhum alerta neste período — time equilibrado nos 4 pilares.</div>';
     }
+    renderGPValidacaoResumo_();
 
     $("r-text-preview").textContent = buildResumoText(r);
   }
@@ -2175,10 +2204,65 @@
     return myEntriesRaw.filter(function(e){ return propostaAberta_(e, myEntriesRaw) && diasSemAtualizar_(e) >= PRAZO_TRATATIVA; })
       .sort(function(a,b){ return diasSemAtualizar_(b) - diasSemAtualizar_(a); });
   }
+  var avisoParceirosFechado = false;
+  function parceirosDormentesMeus_(){
+    var hoje = hojeISO_(), snooze = {};
+    try { snooze = JSON.parse(localStorage.getItem("parDormenteSnooze") || "{}"); } catch (err) {}
+    return agruparParceiros_(myEntriesRaw).map(function(g){
+      var ultimo = null, ultimaEntry = null;
+      g.entries.forEach(function(e){
+        if (!(contaComoFeito_(e) || e.tipo === "Venda - Proposta")) return;
+        var u = e.data;
+        (e.atualizacoes || []).forEach(function(a){ var d = String(a.em || "").slice(0,10); if (d && (!u || d > u)) u = d; });
+        if (u && u <= hoje && (!ultimo || u > ultimo)){ ultimo = u; ultimaEntry = e; }
+      });
+      return { nome: g.nome, ultimo: ultimo, entry: ultimaEntry, dias: ultimo ? diasEntre_(ultimo, hoje) : 0 };
+    }).filter(function(r){ return r.ultimo && r.dias > 15 && !(snooze[r.nome] && snooze[r.nome] > hoje); })
+      .sort(function(a,b){ return b.dias - a.dias; });
+  }
+  function avisarParceirosDormentes_(){
+    if (!me || me.papel !== "gerente" || avisoParceirosFechado || $("janela")) return;
+    var lista = parceirosDormentesMeus_();
+    if (!lista.length) return;
+    var corpo = '<p class="hint">Estes parceiros já tiveram visita, treino, proposta ou venda com você e estão há mais de 15 dias sem contato. Um toque mantém a carteira viva.</p>' +
+      lista.map(function(r){
+        return '<div class="parada" data-nome="' + renderEscaped(r.nome) + '" data-id="' + renderEscaped(r.entry && r.entry.criadoEm || "") + '">' +
+          '<div class="gp-cab"><strong>' + renderEscaped(r.nome) + '</strong></div>' +
+          '<div class="gp-linha">último contato ' + fmtDM(r.ultimo) + ' · <strong>há ' + r.dias + ' dias</strong></div>' +
+          '<div class="parada-acoes">' +
+            '<button type="button" class="btn btn-sm" data-parc="liguei">Liguei</button>' +
+            '<button type="button" class="btn secondary btn-sm" data-parc="mensagem">Mandei mensagem</button>' +
+            '<button type="button" class="btn secondary btn-sm" data-parc="depois">Depois</button>' +
+          '</div></div>';
+      }).join("");
+    var j = abrirJanela_("Parceiro sem contato há +15 dias (" + lista.length + ")", corpo, {
+      rodape: '<span class="hint janela-dica">Liguei/mensagem registra o contato e o alerta some por 15 dias. Depois adia por 3 dias.</span><button type="button" class="lnk" data-fechar>Responder depois</button>',
+      aoFechar: function(){ avisoParceirosFechado = true; }
+    });
+    var col = db.collection("registros/" + me.id + "/entries");
+    j.addEventListener("click", function(ev){
+      var b = ev.target.closest ? ev.target.closest("[data-parc]") : null;
+      if (!b) return;
+      var card = b.closest(".parada"), nome = card.getAttribute("data-nome"), id = card.getAttribute("data-id"), acao = b.getAttribute("data-parc");
+      function resolvido(msg){ card.parentNode.removeChild(card); toast(msg); if (!j.querySelector(".parada")) fecharJanela_(); }
+      if (acao === "depois"){
+        var snooze = {}; try { snooze = JSON.parse(localStorage.getItem("parDormenteSnooze") || "{}"); } catch (err) {}
+        var d = new Date(); d.setDate(d.getDate() + 3);
+        snooze[nome] = d.toISOString().slice(0,10);
+        try { localStorage.setItem("parDormenteSnooze", JSON.stringify(snooze)); } catch (err) {}
+        resolvido("Adiado por 3 dias."); return;
+      }
+      var texto = "Contato com o parceiro: " + (acao === "liguei" ? "liguei" : "mandei mensagem") + ".";
+      if (!id){ resolvido("Contato registrado."); return; }
+      b.disabled = true;
+      col.atualizar(id, texto).then(function(){ resolvido("Contato registrado. Carteira viva."); })
+        .catch(function(){ b.disabled = false; toast("Não foi possível registrar. Tente de novo."); });
+    });
+  }
   function avisarPropostasParadas_(){
     if (!me || me.papel !== "gerente" || avisoPropostasFechado || $("janela")) return;
     var lista = propostasParadas_();
-    if (!lista.length) return;
+    if (!lista.length){ avisarParceirosDormentes_(); return; }
     var corpo = '<p class="hint">Estas propostas estão há ' + PRAZO_TRATATIVA + ' dias ou mais sem atualização. Conte em que pé está cada uma.</p>' +
       lista.map(function(e){
         var u = ultimaTratativa_(e), un = unidadeDe_(e);
@@ -2327,7 +2411,7 @@
     var hojeP = hojeISO_();
     var dormentesMeus = (me.papel === "gerente" ? agruparParceiros_(myEntriesRaw) : []).map(function(g){
       var ultimo = null;
-      g.entries.forEach(function(e){ if ((contaComoFeito_(e) || e.tipo === "Venda - Proposta") && e.data && e.data <= hojeP && (!ultimo || e.data > ultimo)) ultimo = e.data; });
+      g.entries.forEach(function(e){ if (!(contaComoFeito_(e) || e.tipo === "Venda - Proposta")) return; var u = e.data; (e.atualizacoes || []).forEach(function(a){ var d = String(a.em || "").slice(0,10); if (d && (!u || d > u)) u = d; }); if (u && u <= hojeP && (!ultimo || u > ultimo)) ultimo = u; });
       return { nome: g.nome, ultimo: ultimo, dias: ultimo ? diasEntre_(ultimo, hojeP) : 0 };
     }).filter(function(r){ return r.ultimo && r.dias > 15; }).sort(function(a,b){ return b.dias - a.dias; });
     box.hidden = !pend.length && !dormentesMeus.length;
@@ -2867,7 +2951,9 @@
         else if (p === "Treinamento") r.treinos++;
         else if (e.tipo === "Venda - Proposta") r.propostas++;
         else if (e.tipo === "Venda - Venda"){ r.vendas++; r.vgv += vgvNum_(e); }
-        if (e.data && e.data <= hoje && (!r.ultimo || e.data > r.ultimo)) r.ultimo = e.data;
+        var ultE = e.data;
+        (e.atualizacoes || []).forEach(function(a){ var d = String(a.em || "").slice(0,10); if (d && (!ultE || d > ultE)) ultE = d; });
+        if (ultE && ultE <= hoje && (!r.ultimo || ultE > r.ultimo)) r.ultimo = ultE;
         var w = quem.get(e); if (w) r.ger[w] = true;
       });
       r.gerentes = Object.keys(r.ger).join(", ");
