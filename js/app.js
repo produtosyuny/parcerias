@@ -821,31 +821,34 @@
   function buildResumoText(r){
     var b = r.bounds;
     var linhas = [];
-    linhas.push("Resumo do período (" + fmtRange(b) + ")");
+    linhas.push("*RESUMO PARCERIAS — " + fmtRange(b) + "*");
     linhas.push("");
-    linhas.push("VGV vendido: " + fmtBRL(r.totals.vgv) + " em " + r.totals.vendas + (r.totals.vendas === 1 ? " venda" : " vendas") + deltaTextoSimples_(r.totals.vgv, r.totalsPrev.vgv));
+    linhas.push("*Resultado*");
+    linhas.push("VGV vendido: *" + fmtBRL(r.totals.vgv) + "* em " + r.totals.vendas + (r.totals.vendas === 1 ? " venda" : " vendas") + deltaTextoSimples_(r.totals.vgv, r.totalsPrev.vgv));
     if (r.totals.vendas) linhas.push("Ticket médio: " + fmtBRL(r.totals.vgv / r.totals.vendas));
-    if (r.campeaoVgv) linhas.push("Quem mais vendeu: " + r.campeaoVgv.nome + " (" + fmtBRL(r.campeaoVgv.vgv) + ")");
-    linhas.push("Produto destaque: " + (r.produtoDestaque ? r.produtoDestaque.label + (r.produtoDestaque.criterio === "vgv" ? " (" + fmtBRL(r.produtoDestaque.value) + " vendidos)" : " (" + r.produtoDestaque.value + " atividades, sem venda no período)") : "sem registros no período"));
-    linhas.push("Atividade: " + r.totals.visitas + " visitas · " + r.totals.treinamentos + " treinamentos");
-    linhas.push("Mais visitas: " + (r.campeaoVisitas ? r.campeaoVisitas.nome + " (" + plural_(r.campeaoVisitas.visitas, "visita", "visitas") + ")" : "nenhuma visita registrada"));
-    linhas.push("Mais treinamentos: " + (r.campeaoTreino ? r.campeaoTreino.nome + " (" + plural_(r.campeaoTreino.treinamentos, "treinamento", "treinamentos") + ")" : "nenhum treinamento registrado"));
-    linhas.push("Propostas no período: " + r.totals.propostas + " (" + fmtBRL(r.totals.vgvPropostas) + " ainda em aberto)" + deltaTextoSimples_(r.totals.propostas, r.totalsPrev.propostas));
+    if (r.campeaoVgv) linhas.push("Quem mais vendeu: *" + r.campeaoVgv.nome + "* (" + fmtBRL(r.campeaoVgv.vgv) + ")");
+    linhas.push("Produto destaque: *" + (r.produtoDestaque ? r.produtoDestaque.label + "* (" + (r.produtoDestaque.criterio === "vgv" ? fmtBRL(r.produtoDestaque.value) + " vendidos" : r.produtoDestaque.value + " atividades, sem venda") + ")" : "sem registros*"));
+    linhas.push("");
+    linhas.push("*Trabalho*");
+    linhas.push("Atividade: *" + r.totals.visitas + " visitas · " + r.totals.treinamentos + " treinamentos*");
+    linhas.push("Mais visitas: " + (r.campeaoVisitas ? "*" + r.campeaoVisitas.nome + "* (" + r.campeaoVisitas.visitas + ")" : "nenhuma"));
+    linhas.push("Mais treinamentos: " + (r.campeaoTreino ? "*" + r.campeaoTreino.nome + "* (" + r.campeaoTreino.treinamentos + ")" : "nenhum"));
+    linhas.push("Propostas no período: *" + r.totals.propostas + "*" + deltaTextoSimples_(r.totals.propostas, r.totalsPrev.propostas));
     var convR = {};
     todosRegistros_().forEach(function(x){ if (x.e.tipo === "Venda - Venda" && x.e.convertidaDeProposta) convR[x.e.convertidaDeProposta] = true; });
     var abertasR = todosRegistros_().filter(function(x){ return x.e.tipo === "Venda - Proposta" && !(x.e.criadoEm && convR[x.e.criadoEm]) && x.e.status !== "Perdida"; });
     if (abertasR.length){
       var pipeR = abertasR.reduce(function(s2, x){ return s2 + vgvNum_(x.e); }, 0);
       linhas.push("");
-      linhas.push("TRATATIVAS ATIVAS PARCERIAS");
+      linhas.push("*TRATATIVAS ATIVAS PARCERIAS*");
       var porGerR = {};
       abertasR.forEach(function(x){ if (!porGerR[x.who]) porGerR[x.who] = []; porGerR[x.who].push(x); });
       Object.keys(porGerR).sort().forEach(function(g){
         linhas.push("");
-        linhas.push(g.toUpperCase());
+        linhas.push("*" + g.toUpperCase() + "*");
         porGerR[g].sort(function(a,b){ return vgvNum_(b.e) - vgvNum_(a.e); }).forEach(function(x){
           var un = unidadeDe_(x.e), u = ultimaTratativa_(x.e);
-          linhas.push((un ? un + " " : "") + (x.e.estoque || "") + " - " + vgvNum_(x.e).toLocaleString("pt-BR"));
+          linhas.push((un ? un + " " : "") + (x.e.estoque || "") + " - *" + vgvNum_(x.e).toLocaleString("pt-BR") + "*");
           if (u && u.texto){
             var resumo = String(u.texto).replace(/\s+/g, " ").trim();
             var corte = resumo.indexOf(". ");
@@ -856,7 +859,7 @@
         });
       });
       linhas.push("");
-      linhas.push("Pipeline total: " + pipeR.toLocaleString("pt-BR") + " (" + abertasR.length + " tratativas)");
+      linhas.push("*Pipeline total: " + pipeR.toLocaleString("pt-BR") + " (" + abertasR.length + " tratativas)*");
     }
     return linhas.join("\n");
   }
