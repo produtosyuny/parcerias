@@ -899,7 +899,7 @@
     $("r-gp").innerHTML =
       gpTile(validados + " de " + tot.total, "Validados pelo GP", "sem") +
       gpTile(tot.acompanhou, "GP acompanhou junto", "acompanhou") +
-      gpTile(tot.sozinho, "Gerente atendeu sozinho", "sozinho") +
+      gpTile(tot.sozinho, "GP atendeu sozinho", "sozinho") +
       gpTile(tot.naoteve, "Não aconteceu", "naoteve");
     $("r-gp-lista").innerHTML = nomes.length ? nomes.map(function(n){
       var c = porGer[n], v = c.total - c.sem;
@@ -1339,14 +1339,21 @@
     var gpCard = ev.target.closest ? ev.target.closest("[data-gp-lista]") : null;
     if (gpCard){
       var k2 = gpCard.getAttribute("data-gp-lista"), lista = (window.__gpListas || {})[k2] || [];
-      var titulos = { sem: "Aguardando validação do GP", acompanhou: "GP acompanhou junto", sozinho: "Gerente atendeu sozinho", naoteve: "Não aconteceu", ok: "Confirmadas pelo GP" };
-      var corpo = lista.length ? lista.map(function(l){ return '<div class="alert-row">' + renderEscaped(l) + '</div>'; }).join("") : '<p class="empty">Nenhum registro.</p>';
+      var titulos = { sem: "Aguardando validação do GP", acompanhou: "GP acompanhou junto", sozinho: "GP atendeu sozinho", naoteve: "Não aconteceu", ok: "Confirmadas pelo GP" };
+      var porGer = {};
+      lista.forEach(function(l){ var g = l.split(" · ")[0]; if (!porGer[g]) porGer[g] = []; porGer[g].push(l); });
+      var corpo = lista.length ? Object.keys(porGer).sort().map(function(g){
+        return '<h3 style="margin:12px 0 6px">' + renderEscaped(g.toUpperCase()) + ' (' + porGer[g].length + ')</h3>' +
+          porGer[g].map(function(l){ return '<div class="alert-row">' + renderEscaped(l.split(" · ").slice(1).join(" · ")) + '</div>'; }).join("");
+      }).join("") : '<p class="empty">Nenhum registro.</p>';
       abrirJanela_(titulos[k2] + " (" + lista.length + ")", corpo, {
         rodape: '<button type="button" class="btn btn-sm" id="gp-copiar">Copiar lista</button><button type="button" class="lnk" data-fechar>Fechar</button>'
       });
       var bc = $("gp-copiar");
       if (bc) bc.addEventListener("click", function(){
-        var texto = titulos[k2] + " (" + lista.length + ")\n" + lista.join("\n");
+        var texto = titulos[k2] + " (" + lista.length + ")\n" + Object.keys(porGer).sort().map(function(g){
+          return "\n" + g.toUpperCase() + " (" + porGer[g].length + ")\n" + porGer[g].map(function(l){ return l.split(" · ").slice(1).join(" · "); }).join("\n");
+        }).join("\n");
         if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(texto).then(function(){ toast("Lista copiada."); });
         else prompt("Copie a lista:", texto);
       });
