@@ -101,6 +101,7 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
    mais numa tela de celular estreita — quebra pro selo+botões irem pra uma
    segunda linha em vez de sobrepor o nome "Parcerias". */
 @media (max-width:460px){
+  .hdr{position:static}
   .hdr-row{flex-wrap:wrap; row-gap:10px}
   .hdr-right{width:100%; justify-content:flex-end}
 }
@@ -112,7 +113,7 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 .btn-sm{padding:0 14px!important; min-height:38px!important; font-size:11px!important; margin:0!important}
 
 /* abas */
-.tabs{display:flex; gap:4px; margin:16px 0 18px; overflow-x:auto}
+.tabs{display:flex; gap:4px; margin:16px 0 18px; overflow-x:auto; position:sticky; top:env(safe-area-inset-top,0px); z-index:9; background:var(--bg-solid); padding-top:6px}
 .tab{
   font:inherit; font-size:11px; font-weight:600; color:var(--ink-2);
   letter-spacing:.1em; text-transform:uppercase;
