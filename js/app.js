@@ -2313,7 +2313,7 @@
     return agruparParceiros_(myEntriesRaw).map(function(g){
       var ultimo = null, ultimaEntry = null;
       g.entries.forEach(function(e){
-        if (!(contaComoFeito_(e) || e.tipo === "Venda - Proposta")) return;
+        if (!(contaComoFeito_(e) || e.tipo === "Venda - Proposta" || e.tipo === "Parceiros - Contato")) return;
         var u = e.data;
         (e.atualizacoes || []).forEach(function(a){ var d = String(a.em || "").slice(0,10); if (d && (!u || d > u)) u = d; });
         if (u && u <= hoje && (!ultimo || u > ultimo)){ ultimo = u; ultimaEntry = e; }
@@ -2321,6 +2321,13 @@
       return { nome: g.nome, ultimo: ultimo, entry: ultimaEntry, dias: ultimo ? diasEntre_(ultimo, hoje) : 0 };
     }).filter(function(r){ return r.ultimo && r.dias > 15 && !(snooze[r.nome] && snooze[r.nome] > hoje); })
       .sort(function(a,b){ return b.dias - a.dias; });
+  }
+  function registrarContatoParceiro_(nome, acao){
+    return db.collection("registros/" + me.id + "/entries").add({
+      data: hojeISO_(), estoque: "", tipo: "Parceiros - Contato", parceiro: nome,
+      primeiraOuRecorrente: "Recorrente", observacao: "Contato com o parceiro: " + (acao === "liguei" ? "liguei" : "mandei mensagem") + ".",
+      vgv: "", criadoEm: new Date().toISOString(), status: "Realizado"
+    });
   }
   function avisarParceirosDormentes_(){
     if (!me || me.papel !== "gerente" || avisoParceirosFechado || $("janela")) return;
@@ -2354,10 +2361,8 @@
         try { localStorage.setItem("parDormenteSnooze", JSON.stringify(snooze)); } catch (err) {}
         resolvido("Adiado por 3 dias."); return;
       }
-      var texto = "Contato com o parceiro: " + (acao === "liguei" ? "liguei" : "mandei mensagem") + ".";
-      if (!id){ resolvido("Contato registrado."); return; }
       b.disabled = true;
-      col.atualizar(id, texto).then(function(){ resolvido("Contato registrado. Carteira viva."); })
+      registrarContatoParceiro_(nome, acao).then(function(){ resolvido("Contato registrado. Carteira viva."); })
         .catch(function(){ b.disabled = false; toast("Não foi possível registrar. Tente de novo."); });
     });
   }
@@ -2513,7 +2518,7 @@
     var hojeP = hojeISO_();
     var dormentesMeus = (me.papel === "gerente" ? agruparParceiros_(myEntriesRaw) : []).map(function(g){
       var ultimo = null;
-      g.entries.forEach(function(e){ if (!(contaComoFeito_(e) || e.tipo === "Venda - Proposta")) return; var u = e.data; (e.atualizacoes || []).forEach(function(a){ var d = String(a.em || "").slice(0,10); if (d && (!u || d > u)) u = d; }); if (u && u <= hojeP && (!ultimo || u > ultimo)) ultimo = u; });
+      g.entries.forEach(function(e){ if (!(contaComoFeito_(e) || e.tipo === "Venda - Proposta" || e.tipo === "Parceiros - Contato")) return; var u = e.data; (e.atualizacoes || []).forEach(function(a){ var d = String(a.em || "").slice(0,10); if (d && (!u || d > u)) u = d; }); if (u && u <= hojeP && (!ultimo || u > ultimo)) ultimo = u; });
       return { nome: g.nome, ultimo: ultimo, dias: ultimo ? diasEntre_(ultimo, hojeP) : 0 };
     }).filter(function(r){ return r.ultimo && r.dias > 15; }).sort(function(a,b){ return b.dias - a.dias; });
     box.hidden = !pend.length && !dormentesMeus.length;
@@ -2611,7 +2616,7 @@
     var linhas = agruparParceiros_(myEntriesRaw).map(function(g){
       var r = { nome: g.nome, visitas: 0, treinos: 0, propostas: 0, vendas: 0, ultimo: null, entry: null };
       g.entries.forEach(function(e){
-        if (!(contaComoFeito_(e) || e.tipo === "Venda - Proposta")) return;
+        if (!(contaComoFeito_(e) || e.tipo === "Venda - Proposta" || e.tipo === "Parceiros - Contato")) return;
         var p = TIPOS_PILAR(e.tipo);
         if (p === "Visitas") r.visitas++; else if (p === "Treinamento") r.treinos++;
         else if (e.tipo === "Venda - Proposta") r.propostas++; else if (e.tipo === "Venda - Venda") r.vendas++;
@@ -2640,10 +2645,9 @@
       box.addEventListener("click", function(ev){
         var b = ev.target.closest ? ev.target.closest("[data-parc-tab]") : null;
         if (!b) return;
-        var card = b.closest(".parada"), id = card.getAttribute("data-id"), acao = b.getAttribute("data-parc-tab");
-        if (!id){ toast("Sem registro para atualizar."); return; }
+        var card = b.closest(".parada"), nome = card.getAttribute("data-nome"), acao = b.getAttribute("data-parc-tab");
         b.disabled = true;
-        db.collection("registros/" + me.id + "/entries").atualizar(id, "Contato com o parceiro: " + (acao === "liguei" ? "liguei" : "mandei mensagem") + ".")
+        registrarContatoParceiro_(nome, acao)
           .then(function(){ toast("Contato registrado. Carteira viva."); })
           .catch(function(){ b.disabled = false; toast("Não consegui registrar. Tente de novo."); });
       });
@@ -3134,7 +3138,7 @@
     var linhas = grupos.map(function(g){
       var r = { nome: g.nome, variantes: g.variantes, visitas: 0, treinos: 0, propostas: 0, vendas: 0, vgv: 0, ultimo: null, ger: {} };
       g.entries.forEach(function(e){
-        if (!contaComoFeito_(e) && e.tipo !== "Venda - Proposta") return;
+        if (!contaComoFeito_(e) && e.tipo !== "Venda - Proposta" && e.tipo !== "Parceiros - Contato") return;
         var p = TIPOS_PILAR(e.tipo);
         if (p === "Visitas") r.visitas++;
         else if (p === "Treinamento") r.treinos++;
