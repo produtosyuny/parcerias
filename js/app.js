@@ -2225,7 +2225,7 @@
   }
   function normProd_(s){ return String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim(); }
   function gpCobre_(e, mapa){
-    return !!(mapa[normProd_(e.estoque)] && (TIPOS_PILAR(e.tipo) === "Visitas" || e.tipo === "Treinamento - Em Stand"));
+    return !!(mapa[normProd_(e.estoque)] && (TIPOS_PILAR(e.tipo) === "Visitas" || TIPOS_PILAR(e.tipo) === "Treinamento"));
   }
   function gpTagHTML_(e){
     if (!me || me.papel !== "diretor" || !e.gpValidacao) return "";

@@ -413,7 +413,7 @@ function atualizarProposta_(gerenteId, criadoEm, texto, u) {
 
 /* =================== Gerente de Produto (GP) =================== */
 
-function gpVe_(tipo) { return pilarDoTipo_(tipo) === "Visitas" || tipo === "Treinamento - Em Stand"; }
+function gpVe_(tipo) { return pilarDoTipo_(tipo) === "Visitas" || pilarDoTipo_(tipo) === "Treinamento"; }
 // tudo dos produtos do GP (pro resumo dele) — sem observação do gerente, sem valores,
 // sem motivo de perda e sem tratativas. Só visita e treino no stand são validáveis.
 function listEntriesGP_(u) {
