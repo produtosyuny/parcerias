@@ -1296,6 +1296,25 @@
     });
   }
 
+  function exportarForecast_(){
+    var card = $("pp-forecast-card"), btn = $("pp-forecast-export");
+    if (!card || typeof html2canvas !== "function"){ toast("Não foi possível exportar agora."); return; }
+    if (btn) btn.style.display = "none";
+    var bg = getComputedStyle(document.body).backgroundColor || "#f7f4f0";
+    html2canvas(card, { backgroundColor: bg, scale: 2, useCORS: true }).then(function(canvas){
+      if (btn) btn.style.display = "";
+      canvas.toBlob(function(blob){
+        if (!blob){ toast("Não foi possível gerar a imagem."); return; }
+        var url = URL.createObjectURL(blob), a = document.createElement("a");
+        a.href = url; a.download = "forecast-parcerias-" + todayISO() + ".png";
+        document.body.appendChild(a); a.click(); document.body.removeChild(a);
+        setTimeout(function(){ URL.revokeObjectURL(url); }, 4000);
+      }, "image/png");
+    }).catch(function(){ if (btn) btn.style.display = ""; toast("Não foi possível gerar a imagem."); });
+  }
+  document.addEventListener("click", function(ev){
+    if (ev.target && ev.target.id === "pp-forecast-export") exportarForecast_();
+  });
   function slugify(nome){
     var s = String(nome || "").toLowerCase()
       .normalize("NFD").replace(/[̀-ͯ]/g, "")
