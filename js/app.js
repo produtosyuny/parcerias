@@ -49,6 +49,19 @@
   function show(el){ el.hidden = false; }
   function hide(el){ el.hidden = true; }
 
+  (function(){
+    var bar = document.createElement("div"); bar.id = "scroll-progress"; document.body.appendChild(bar);
+    window.addEventListener("scroll", function(){
+      var h = document.documentElement, max = h.scrollHeight - h.clientHeight;
+      bar.style.width = (max > 0 ? Math.min(100, (h.scrollTop / max) * 100) : 0) + "%";
+    }, { passive: true });
+    document.addEventListener("click", function(ev){
+      var btn = ev.target.closest ? ev.target.closest(".btn") : null;
+      if (!btn || btn.disabled) return;
+      btn.classList.add("enviando");
+      setTimeout(function(){ btn.classList.remove("enviando"); }, 1600);
+    });
+  })();
   function toast(msg){
     var t = $("toast");
     t.textContent = msg;
@@ -2144,6 +2157,18 @@
     var lista = (me && me.papel === "gerente") ? myEntriesRaw : (entriesByGerente[gid] || []);
     return lista.filter(function(e){ return e.criadoEm === criadoEm; })[0] || null;
   }
+  document.addEventListener("pointerdown", function(ev){
+    var b = ev.target.closest ? ev.target.closest(".hold-confirm") : null;
+    if (!b) return;
+    b.classList.add("segurando");
+    b._holdTimer = setTimeout(function(){ b.dataset.holdOk = "1"; b.click(); delete b.dataset.holdOk; b.classList.remove("segurando"); }, 900);
+  });
+  ["pointerup","pointerleave","pointercancel"].forEach(function(t){
+    document.addEventListener(t, function(ev){
+      var b = ev.target.closest ? ev.target.closest(".hold-confirm") : null;
+      if (b && b._holdTimer){ clearTimeout(b._holdTimer); b.classList.remove("segurando"); }
+    });
+  });
   function acaoRegistro_(ev){
     var b = ev.target.closest ? ev.target.closest("[data-acao]") : null;
     if (!b) return;
@@ -2172,11 +2197,7 @@
       return;
     }
     if (acao === "excluir"){
-      if (b.getAttribute("data-confirma") !== "1"){
-        b.setAttribute("data-confirma", "1"); b.textContent = "Confirmar exclusão";
-        setTimeout(function(){ if (b.isConnected){ b.removeAttribute("data-confirma"); b.textContent = "Excluir"; } }, 4000);
-        return;
-      }
+      if (!b.dataset.holdOk){ toast("Segure o botão Excluir por 1 segundo para confirmar."); return; }
       b.disabled = true;
       return col.remove(id).then(feito("Registro excluído.")).catch(erro);
     }
@@ -2501,7 +2522,7 @@
     if (propAberta && o.podeEditar) acoes.push('<button type="button" class="lnk" data-acao="perdida"' + base + '>Perdida</button>');
     if (e.tipo === "Venda - Proposta" && e.status === "Perdida" && o.podeEditar) acoes.push('<button type="button" class="lnk" data-acao="reabrir"' + base + '>Reabrir</button>');
     if (o.podeEditar) acoes.push('<button type="button" class="lnk" data-acao="editar"' + base + '>Editar</button>');
-    if (o.podeExcluir && e.criadoEm) acoes.push('<button type="button" class="lnk perigo" data-acao="excluir"' + base + '>Excluir</button>');
+    if (o.podeExcluir && e.criadoEm) acoes.push('<button type="button" class="lnk perigo hold-confirm" data-acao="excluir" title="Segure para confirmar"' + base + '>Excluir (segure)</button>');
     return '<div class="log-row"><div class="d">' + d + '</div><div class="t">' +
       (o.who ? '<span class="who">' + renderEscaped(o.who) + '</span> · ' : '') + label + ' ' + (e.tipo === "Venda - Proposta" && !propAberta && e.status !== "Perdida" ? '<span class="st st-ganha">virou venda</span>' : statusTagHTML_(e)) + gpTagHTML_(e) +
       (o.sub ? '<div class="sub-nomes">' + o.sub + '</div>' : '') +
