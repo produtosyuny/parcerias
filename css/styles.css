@@ -503,7 +503,7 @@ body.com-janela{overflow:hidden}
 
 /* microinterações (17/12): segurar pra confirmar, skeleton, progresso, acabamento */
 #scroll-progress{position:fixed;top:0;left:0;height:3px;width:0;background:var(--accent,#8a6d3b);z-index:2000;transition:width .08s linear}
-.tabs{position:relative;scroll-behavior:smooth}
+.tabs{scroll-behavior:smooth}
 .tab{transition:color .25s ease}
 .tab[aria-selected="true"]{box-shadow:inset 0 -3px 0 var(--accent,#8a6d3b)}
 section{animation:secao-entra .28s ease}
