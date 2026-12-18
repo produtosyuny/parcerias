@@ -85,7 +85,7 @@ function paraNumero_(v) {
   if (typeof v === "number") return v;
   var s = String(v || "").replace(/[^\d,.-]/g, "");
   if (!s) return 0;
-  s = s.replace(/\./g, "").replace(",", ".");
+  s = s.replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", "."); // ponto só é milhar com 3 dígitos depois
   var n = Number(s);
   return isNaN(n) ? 0 : n;
 }

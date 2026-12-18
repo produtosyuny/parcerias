@@ -264,9 +264,9 @@ continua dentro de `js/app.js`/`index.html` por enquanto.
 - **Permissões:** gerente só lê e mexe nos próprios registros e corretores; logins, senhas e metas só o Diretor.
 - **Status dos registros (colunas M–P da aba Registro):** visita/treino com data futura fica *Agendado* e só conta nos números depois que o gerente confirma *Aconteceu* (ou *Não aconteceu*). Proposta pode ser marcada *Perdida* com motivo (sai do valor em aberto) e reaberta. Unidade tem coluna própria.
 - **Editar/excluir:** o gerente edita e exclui os próprios registros em "Meu histórico"; o Diretor exclui qualquer um em "Últimos registros do time" e marca propostas na aba Propostas.
-- **Metas:** plantão no stand = treino Em Stand fora do Jesuíno; visita a imobiliária = treino Em Imobiliária; apresentação de produto = qualquer treino do Jesuíno. Meta de VGV do mês por gerente (padrão R$ 3 mi) na aba Metas, com barra de ritmo no Individual, na Visão geral e no "Meus números".
+- **Metas:** plantão no stand = treino Em Stand fora do Jesuíno; visita a imobiliária = treino Em Imobiliária; apresentação de produto = apresentação de produto no stand ou na imobiliária, ou qualquer treino do Jesuíno. Meta de VGV do mês por gerente (padrão R$ 3 mi) na aba Metas, com barra de ritmo no Individual, na Visão geral e no "Meus números".
 - **Atualização:** busca dados a cada 20 s e para quando a aba está em segundo plano (economiza cota do Google).
-- **Portal:** a coluna P da planilha de cadastros guarda por qual link o corretor chegou; aparece na aba Corretores.
+- **Portal:** a origem do cadastro por link (coluna P) não é gravada pelo Portal (decisão do Rogerio, 18/12/2026); o campo pode vir vazio na aba Corretores.
 
 Passo a passo de instalação: `COMO-SUBIR.md`.
 

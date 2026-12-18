@@ -387,8 +387,8 @@ function garantirPropostaLivre_(sh, gerenteId, propostaId, linhaPropria) {
 function dataISO_(d, tz) {
   if (isDateValue_(d)) return Utilities.formatDate(d, tz, "yyyy-MM-dd");
   var t = String(d || "").trim();
-  var m = /^(\d{2})\/(\d{2})\/(\d{4})/.exec(t);
-  if (m) return m[3] + "-" + m[2] + "-" + m[1];
+  var m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(t);
+  if (m) return m[3] + "-" + ("0" + m[2]).slice(-2) + "-" + ("0" + m[1]).slice(-2);
   m = /^(\d{4})-(\d{2})-(\d{2})/.exec(t);
   return m ? m[1] + "-" + m[2] + "-" + m[3] : t;
 }
@@ -396,7 +396,9 @@ function numeroCelula_(v) {
   if (typeof v === "number") return v;
   var t = String(v || "").replace(/[^\d,.-]/g, "");
   if (!t) return NaN;
-  t = t.replace(/\./g, "").replace(",", ".");
+  // ponto só é milhar se seguido de exatamente 3 dígitos ("2.150.000");
+  // "2150000.50" mantém o ponto decimal. Mesma regra do relatorios.gs.
+  t = t.replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", ".");
   return Number(t);
 }
 function addEntry_(gerenteId, entry) {
@@ -657,6 +659,9 @@ var METAS_LABELS = {
   apresentacao: "Apresentação de produto",
   vgvMensal: "VGV do mês por gerente (R$)"
 };
+// Rótulos antigos na aba Metas (antes da correção de nomes de 18/12):
+// getMetas_ aceita como alternativa e setMetas_ reescreve na mesma linha.
+var METAS_LABELS_ANTIGOS = { plantao: "Plantão de estoque", apresentacao: "Apresentação de lançamento" };
 var METAS_PILAR = { plantao: "Treinamento", visita: "Treinamento", apresentacao: "Treinamento", vgvMensal: "Venda" };
 var METAS_PERIODO = { plantao: "Semana", visita: "Semana", apresentacao: "Semana", vgvMensal: "Mês" };
 
@@ -667,7 +672,11 @@ function getMetas_() {
   var por = {};
   rows.forEach(function (r) { por[String(r[1])] = r[2]; });
   var out = {};
-  Object.keys(METAS_LABELS).forEach(function (k) { out[k] = Number(por[METAS_LABELS[k]]) || 0; });
+  Object.keys(METAS_LABELS).forEach(function (k) {
+    var v = por[METAS_LABELS[k]];
+    if (v === undefined && METAS_LABELS_ANTIGOS[k]) v = por[METAS_LABELS_ANTIGOS[k]];
+    out[k] = Number(v) || 0;
+  });
   return out;
 }
 function setMetas_(metas) {
@@ -678,6 +687,11 @@ function setMetas_(metas) {
     var col = last < 2 ? [] : sh.getRange(2, 2, last - 1, 1).getValues();
     for (var i = 0; i < col.length; i++) {
       if (String(col[i][0]) === label) { sh.getRange(2 + i, 3).setValue(Number(metas[k]) || 0); return; }
+      if (METAS_LABELS_ANTIGOS[k] && String(col[i][0]) === METAS_LABELS_ANTIGOS[k]) {
+        sh.getRange(2 + i, 2).setValue(label); // migra o rótulo na mesma linha
+        sh.getRange(2 + i, 3).setValue(Number(metas[k]) || 0);
+        return;
+      }
     }
     sh.appendRow([METAS_PILAR[k], label, Number(metas[k]) || 0, METAS_PERIODO[k], ""]);
   });
