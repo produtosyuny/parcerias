@@ -2658,7 +2658,7 @@
       if (!cardAtual) return;
       var c = cardAtual, dx = (ev.clientX - (inicioX || 0));
       cardAtual = null; inicioX = null; c.classList.remove("arrastando");
-      if (Math.abs(dx) > 60 && c.classList.contains("aviso-arrastavel")){
+      if (Math.abs(dx) > 60){
         var alvo2 = c.querySelector(".conteudo-arraste");
         alvo2.style.transform = (alvo2.style.transform.indexOf("-150") !== -1 && dx > 40) ? "" : "translateX(-150px)";
         return;
