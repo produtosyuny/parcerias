@@ -544,3 +544,9 @@ input[type="search"]:focus,input.busca:focus{box-shadow:0 0 0 3px rgba(138,109,5
 .acao-arraste.mensagem{background:#128c4a}
 .aviso-arrastavel .fundo-arraste{padding:0;justify-content:flex-end;align-items:stretch}
 .acao-arraste{pointer-events:auto}
+@media (max-width:640px){
+  #d-propostas .table-wrap{overflow-x:auto}
+  #d-propostas .prod-table{table-layout:auto;width:auto;min-width:640px}
+  #d-propostas .prod-table th,#d-propostas .prod-table td{word-break:normal;white-space:nowrap}
+  #d-propostas .prod-table td.txt{white-space:normal;min-width:220px}
+}
