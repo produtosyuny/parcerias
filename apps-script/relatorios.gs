@@ -105,6 +105,11 @@ function feito_(e) {
   return e.data <= hoje;
 }
 
+// Regra ÚNICA de proposta aberta (auditoria 18/12, C-01), igual ao Painel:
+// Venda - Proposta, não Perdida, não Cancelado, não convertida em venda.
+function propostaAberta_(e, convertidas) {
+  return e.tipo === "Venda - Proposta" && e.status !== "Perdida" && e.status !== "Cancelado" && !convertidas[e.criadoEm];
+}
 function totais_(lista, todos) {
   var convertidas = {};
   (todos || lista).forEach(function (e) { if (e.tipo === "Venda - Venda" && e.convertidaDe) convertidas[e.convertidaDe] = true; });
@@ -114,7 +119,7 @@ function totais_(lista, todos) {
     var pilar = e.tipo.split(" - ")[0];
     if (pilar === "Visitas") t.visitas++;
     else if (pilar === "Treinamento") t.treinos++;
-    else if (e.tipo === "Venda - Proposta") { t.propostas++; if (!convertidas[e.criadoEm] && e.status !== "Perdida") t.aberto += e.vgv; }
+    else if (e.tipo === "Venda - Proposta") { t.propostas++; if (propostaAberta_(e, convertidas)) t.aberto += e.vgv; }
     else if (e.tipo === "Venda - Venda") { t.vendas++; t.vgv += e.vgv; }
   });
   return t;
@@ -238,7 +243,7 @@ function montarSemanal_() {
   var conv = {};
   todos.forEach(function (e) { if (e.tipo === "Venda - Venda" && e.convertidaDe) conv[e.convertidaDe] = true; });
   var hoje = new Date();
-  var abertas = todos.filter(function (e) { return e.tipo === "Venda - Proposta" && !conv[e.criadoEm] && e.status !== "Perdida"; })
+  var abertas = todos.filter(function (e) { return propostaAberta_(e, conv); })
     .sort(function (a, b) { return a.data - b.data; });
   if (abertas.length) {
     var soma = abertas.reduce(function (s, e) { return s + e.vgv; }, 0);
