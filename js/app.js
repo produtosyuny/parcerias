@@ -3202,9 +3202,13 @@
         var venda = convertidas[e.criadoEm].e;
         extra = ' · virou venda ' + fmtDM(venda.data) + ' (' + Math.max(0, diasEntre_(e.data, venda.data)) + 'd)';
       }
+      var linha2;
+      if (tipo === "perdida") linha2 = '<strong>' + fmtBRLCurto_(vgvNum_(e)) + '</strong> · perdida' + (e.motivo ? ' · ' + renderEscaped(e.motivo) : '');
+      else if (tipo === "fechada" && convertidas[e.criadoEm]) linha2 = '<strong>' + fmtBRLCurto_(vgvNum_(convertidas[e.criadoEm].e)) + '</strong>' + extra;
+      else linha2 = '<strong>' + fmtBRLCurto_(vgvNum_(e)) + '</strong> · aberta há ' + x.dias + 'd · sem atualizar ' + x.parada + 'd' + extra;
       return '<article class="prop-card">' +
         '<div class="prop-card-linha1"><strong>' + renderEscaped(x.who) + '</strong> · ' + renderEscaped(e.estoque || "—") + ' · ' + renderEscaped(un || "—") + '</div>' +
-        '<div class="prop-card-linha2"><strong>' + fmtBRLCurto_(vgvNum_(e)) + '</strong> · aberta há ' + x.dias + 'd · sem atualizar ' + x.parada + 'd' + extra + '</div>' +
+        '<div class="prop-card-linha2">' + linha2 + '</div>' +
         '<div class="prop-card-parceiro">' + renderEscaped(e.parceiro || "—") + (e.motivo ? '<div class="sub-nomes">' + renderEscaped(e.motivo) + '</div>' : '') + '</div>' +
         '<div class="prop-card-tratativa"><span class="sub-rotulo">Última tratativa</span>' +
           (u && u.texto ? '<div class="tratativa">' + renderEscaped(u.texto) + '</div><div class="sub-nomes">' + (u.original ? 'obs. da proposta · ' : '') + fmtDM(u.dia) + '</div>'
