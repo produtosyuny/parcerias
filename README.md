@@ -1,5 +1,7 @@
 # Painel de Parcerias
 
+> **Regras vigentes (18/12/2026):** proposta aberta = Venda - Proposta, não Perdida, não Cancelado, não convertida em venda (função única `propostaAberta_()` no Painel e no relatório); uma proposta gera no máximo uma venda vinculada (backend rejeita a segunda); "Potencial em propostas abertas" soma todas as abertas, sem filtro de período; validação GP "não aconteceu"/"atendeu sozinho" permanece contando como trabalho; botão Exportar imagem foi removido; toda publicação troca o `?v=` dos assets no `index.html`.
+
 Versão estática (multi-arquivo) do Painel, pronta para hospedar no GitHub Pages.
 
 ## Estrutura
@@ -115,21 +117,6 @@ reimplantar como "Nova versão" (mesmo passo a passo de sempre, descrito mais
 abaixo) — sem isso, o campo aparece na tela mas o vínculo não é salvo de
 verdade. Não precisa criar a coluna L na planilha manualmente; o Apps Script
 escreve nela direto.
-
-### Botão "Exportar imagem"
-
-Fica no cabeçalho, do lado do "Sair", e funciona em qualquer aba aberta (não
-só no Resumo) — tanto na visão do gerente quanto na do diretor. Ele tira uma
-espécie de "print" por código de tudo que está na aba atual, mesmo a parte
-que só apareceria rolando a tela, e baixa como um arquivo `.png` — pra não
-precisar mais printar a tela na mão pra mandar pro WhatsApp.
-
-Por baixo dos panos usa uma biblioteca de terceiros (html2canvas), carregada
-sob demanda de um CDN público (cdnjs) só no primeiro clique — não atrasa a abertura; depende de internet nesse clique; sem conexão, aparece
-um aviso pedindo pra verificar a internet e tentar de novo, em vez de travar.
-Vale testar depois de subir, porque não deu pra testar esse botão 100% aqui
-no meu ambiente (um bloqueio de rede específico daqui, não do seu site) —
-me chama se algum gráfico sair cortado ou estranho na imagem exportada.
 
 ## Como o Painel fala com a planilha (Google Sheets)
 
@@ -277,16 +264,16 @@ continua dentro de `js/app.js`/`index.html` por enquanto.
 - **Permissões:** gerente só lê e mexe nos próprios registros e corretores; logins, senhas e metas só o Diretor.
 - **Status dos registros (colunas M–P da aba Registro):** visita/treino com data futura fica *Agendado* e só conta nos números depois que o gerente confirma *Aconteceu* (ou *Não aconteceu*). Proposta pode ser marcada *Perdida* com motivo (sai do valor em aberto) e reaberta. Unidade tem coluna própria.
 - **Editar/excluir:** o gerente edita e exclui os próprios registros em "Meu histórico"; o Diretor exclui qualquer um em "Últimos registros do time" e marca propostas na aba Propostas.
-- **Metas:** plantão de estoque = treino Em Stand fora do Jesuíno; visita a imobiliária = treino Em Imobiliária; apresentação de lançamento = qualquer treino do Jesuíno. Meta de VGV do mês por gerente (padrão R$ 3 mi) na aba Metas, com barra de ritmo no Individual, na Visão geral e no "Meus números".
+- **Metas:** plantão no stand = treino Em Stand fora do Jesuíno; visita a imobiliária = treino Em Imobiliária; apresentação de produto = apresentação de produto no stand ou na imobiliária, ou qualquer treino do Jesuíno. Meta de VGV do mês por gerente (padrão R$ 3 mi) na aba Metas, com barra de ritmo no Individual, na Visão geral e no "Meus números".
 - **Atualização:** busca dados a cada 20 s e para quando a aba está em segundo plano (economiza cota do Google).
-- **Portal:** a coluna P da planilha de cadastros guarda por qual link o corretor chegou; aparece na aba Corretores.
+- **Portal:** a origem do cadastro por link (coluna P) não é gravada pelo Portal (decisão do Rogerio, 18/12/2026); o campo pode vir vazio na aba Corretores.
 
 Passo a passo de instalação: `COMO-SUBIR.md`.
 
 ## v2.1 — acesso de Gerente de Produto (29/11/2026)
 - Novo tipo de acesso "Gerente de Produto (GP)", criado na aba Gerentes com os produtos dele.
 - O GP vê só visitas e treinos no stand dos produtos dele — sem observação do gerente, sem valores, sem propostas/vendas — e responde: aconteceu com o gerente / acompanhei junto / atendi sozinho / não aconteceu + observação opcional. Sem prazo.
-- "Não aconteceu" e "GP atendeu sozinho" não contam como trabalho do gerente nos números do diretor. Só a diretoria vê (etiqueta nos registros, card no Individual, alerta no Resumo). O gerente não vê.
+- "Não aconteceu" e "GP atendeu sozinho" PERMANECEM contando como trabalho do gerente (decisão do Rogerio, 18/12/2026 — rastreável para auditoria, não descartado). Só a diretoria vê (etiqueta nos registros, card no Individual, alerta no Resumo). O gerente não vê.
 - Planilha Registro ganha as colunas Q (Validação GP), R (Obs GP), S (Validado por); aba Login usa a coluna E (produtos do GP). Criadas sozinhas.
 - Conserto: "Minha senha de Diretor" gravava no login errado.
 

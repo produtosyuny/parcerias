@@ -49,8 +49,8 @@ var VALIDACOES_GP = { ok: 1, acompanhou: 1, sozinho: 1, naoteve: 1 };
 var TIPOS_VALIDOS = {
   "Visitas - Visita": 1, "Visitas - Retorno": 1,
   "Treinamento - Em Stand": 1, "Treinamento - Em Imobiliária": 1,
-  "Treinamento - Plantão de estoque": 1, "Treinamento - Visita a imobiliária": 1,
-  "Treinamento - Apresentação de lançamento": 1,
+  "Treinamento - Plantão no stand": 1, "Treinamento - Visita a imobiliária": 1,
+  "Treinamento - Apresentação de produto no stand": 1, "Treinamento - Apresentação de produto na imobiliária": 1,
   "Venda - Proposta": 1, "Venda - Venda": 1, "Parceiros - Contato": 1
 };
 var STATUS_VALIDOS = { "Agendado": 1, "Realizado": 1, "Cancelado": 1, "Em negociação": 1, "Perdida": 1, "": 1 };
@@ -68,7 +68,12 @@ var SHEET_CADASTROS = "Cadastros";
 function doGet(e) {
   return responder_(function () {
     var p = e.parameter || {};
-    if (p.action === "listLogins") return listLoginsPublico_();   // só nomes e papéis (pro login)
+    if (p.action === "listLogins") {
+      // M-04 (auditoria 18/12): público = id/nome/papel (tela de login);
+      // com sessão válida = lista completa (produtos do GP p/ Gerentes/GP).
+      if (p.sess) { exigirSessao_(p.sess); return listLogins_(); }
+      return listLoginsPublico_();
+    }
     var u = exigirSessao_(p.sess);
     if (p.action === "me") return { id: u.id, nome: u.nome, papel: u.papel };
     if (p.action === "listEntriesGP") return listEntriesGP_(u);
@@ -232,7 +237,9 @@ function listLogins_() {
       return l;
     });
 }
-function listLoginsPublico_() { return listLogins_(); } // sem senha — de propósito (produtos do GP não são segredo)
+function listLoginsPublico_() {
+  return listLogins_().map(function (l) { return { id: l.id, nome: l.nome, papel: l.papel }; });
+}
 function acharLogin_(id) {
   var l = listLogins_().filter(function (x) { return x.id === String(id); });
   return l[0] || null;
@@ -329,6 +336,18 @@ function validarVgv_(tipo, v) {
   if (!isFinite(n) || n <= 0 || n > 1000000000) falha_("dados", "VGV inválido");
   return Math.round(n * 100) / 100;
 }
+// Auditoria 18/12 (C-01): status precisa combinar com o tipo — proposta
+// nunca vira Cancelado, venda/contato não têm status, visita/treino não
+// viram Perdida. Fecha a porta da API direta e da edição manual.
+function validarStatusTipo_(tipo, status) {
+  var st = String(status || "");
+  if (!st) return;
+  var pilar = pilarDoTipo_(tipo);
+  var ok = tipo === "Venda - Proposta" ? (st === "Em negociação" || st === "Perdida")
+    : (pilar === "Visitas" || pilar === "Treinamento") ? (st === "Agendado" || st === "Realizado" || st === "Cancelado")
+    : false;
+  if (!ok) falha_("dados", "status " + st + " não combina com " + tipo);
+}
 function validarEntrada_(entry, parcial) {
   entry = entry || {};
   if (!parcial || entry.tipo !== undefined) {
@@ -336,6 +355,7 @@ function validarEntrada_(entry, parcial) {
   }
   if (!parcial || entry.data !== undefined) validarData_(entry.data);
   if (entry.status !== undefined && !STATUS_VALIDOS[String(entry.status || "")]) falha_("dados", "status inválido");
+  if (entry.tipo !== undefined && entry.status !== undefined) validarStatusTipo_(entry.tipo, entry.status);
   if (entry.primeiraOuRecorrente !== undefined && !PRIMEIRA_VALIDOS[String(entry.primeiraOuRecorrente || "")])
     falha_("dados", "primeira/recorrente inválido");
   if (entry.vgv !== undefined && entry.vgv !== "") validarVgv_(entry.tipo || "Venda - Proposta", entry.vgv);
@@ -351,6 +371,47 @@ function idUnicoRegistro_(sh, gerenteId, idCliente) {
   if (!/^[0-9T:.\-Z#+A-Za-z_]+$/.test(id)) id = new Date().toISOString() + "#" + Utilities.getUuid();
   return id;
 }
+// Auditoria 18/12 (C-02): uma proposta gera no máximo UMA venda vinculada.
+// Dentro do lock, rejeita a segunda conversão (criação e edição).
+function garantirPropostaLivre_(sh, gerenteId, propostaId, linhaPropria) {
+  var last = sh.getLastRow();
+  if (last < 2) return;
+  var cols = sh.getRange(2, 5, last - 1, 8).getValues(); // E tipo ... J gerente, K id, L convertidaDe
+  for (var i = 0; i < cols.length; i++) {
+    if (String(cols[i][0]) === "Venda - Venda" && String(cols[i][5]) === String(gerenteId) && String(cols[i][7]) === String(propostaId) && (i + 2) !== linhaPropria)
+      falha_("dados", "esta proposta já virou venda; não dá para vincular outra");
+  }
+}
+// Auditoria 18/12 (A-01/A-03): normaliza data e VGV antigos na leitura,
+// igual ao relatório — dd/mm/aaaa vira aaaa-mm-dd e "R$ 2.150.000" vira número.
+function dataISO_(d, tz) {
+  if (isDateValue_(d)) return Utilities.formatDate(d, tz, "yyyy-MM-dd");
+  var t = String(d || "").trim();
+  var m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(t);
+  if (m) return m[3] + "-" + ("0" + m[2]).slice(-2) + "-" + ("0" + m[1]).slice(-2);
+  m = /^(\d{4})-(\d{2})-(\d{2})/.exec(t);
+  return m ? m[1] + "-" + m[2] + "-" + m[3] : t;
+}
+function numeroCelula_(v) {
+  if (typeof v === "number") return v;
+  var t = String(v || "").replace(/[^\d,.-]/g, "");
+  if (!t) return NaN;
+  // ponto só é milhar se seguido de exatamente 3 dígitos ("2.150.000");
+  // "2150000.50" mantém o ponto decimal. Mesma regra do relatorios.gs.
+  t = t.replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", ".");
+  return Number(t);
+}
+// Reanálise GPT (18/12): vínculo proposta->venda só em registro Venda -
+// Venda e só para proposta aberta (não Perdida/Cancelado).
+function validarVinculoProposta_(sh, gerenteId, tipoRegistro, propostaId, linhaPropria) {
+  if (tipoRegistro !== "Venda - Venda") falha_("dados", "só uma venda pode ser vinculada a uma proposta");
+  var linhaProp = acharLinhaRegistro_(sh, gerenteId, propostaId);
+  if (linhaProp === -1 || String(sh.getRange(linhaProp, 5).getValue()) !== "Venda - Proposta")
+    falha_("dados", "proposta vinculada não encontrada");
+  var st = String(sh.getRange(linhaProp, 13).getValue() || "");
+  if (st === "Perdida" || st === "Cancelado") falha_("dados", "proposta vinculada não está aberta");
+  garantirPropostaLivre_(sh, gerenteId, propostaId, linhaPropria);
+}
 function addEntry_(gerenteId, entry) {
   if (!gerenteId || !entry || !entry.tipo) falha_("dados", "registro incompleto");
   validarEntrada_(entry, false);
@@ -360,11 +421,7 @@ function addEntry_(gerenteId, entry) {
     var id = idUnicoRegistro_(sh, gerenteId, entry.criadoEm);
     var existente = acharLinhaRegistro_(sh, gerenteId, id);
     if (existente !== -1) return { ok: true, id: id, duplicado: true };
-    if (entry.convertidaDeProposta) {
-      var linhaProp = acharLinhaRegistro_(sh, gerenteId, entry.convertidaDeProposta);
-      if (linhaProp === -1 || String(sh.getRange(linhaProp, 5).getValue()) !== "Venda - Proposta")
-        falha_("dados", "proposta vinculada não encontrada");
-    }
+    if (entry.convertidaDeProposta) validarVinculoProposta_(sh, gerenteId, entry.tipo, entry.convertidaDeProposta, -1);
     var row = proximaLinhaVazia_(sh);
     var rng = sh.getRange(row, 1, 1, REGISTRO_LAST_COL);
     rng.setValues([[
@@ -405,10 +462,15 @@ function updateEntry_(gerenteId, criadoEm, patch, u) {
     validarEntrada_(patch || {}, true);
     var row = acharLinhaRegistro_(sh, gerenteId, criadoEm);
     if (row === -1) falha_("dados", "registro não encontrado");
+    if (patch && (patch.tipo !== undefined || patch.status !== undefined)) {
+      var tipoAtual = String(sh.getRange(row, 5).getValue() || "");
+      var statusAtual = String(sh.getRange(row, 13).getValue() || "");
+      validarStatusTipo_(patch.tipo !== undefined ? patch.tipo : tipoAtual,
+        patch.status !== undefined ? patch.status : statusAtual);
+    }
     if (patch && patch.convertidaDeProposta) {
-      var lp = acharLinhaRegistro_(sh, gerenteId, patch.convertidaDeProposta);
-      if (lp === -1 || String(sh.getRange(lp, 5).getValue()) !== "Venda - Proposta")
-        falha_("dados", "proposta vinculada não encontrada");
+      var tipoEfetivo = patch.tipo !== undefined ? patch.tipo : String(sh.getRange(row, 5).getValue() || "");
+      validarVinculoProposta_(sh, gerenteId, tipoEfetivo, patch.convertidaDeProposta, row);
     }
     Object.keys(patch || {}).forEach(function (k) {
       var col = CAMPOS_EDITAVEIS[k];
@@ -452,11 +514,11 @@ function listEntries_(gerenteId, comGP) {
     var d = r[0];
     var e = {
       gerenteId: String(r[9]),
-      data: isDateValue_(d) ? Utilities.formatDate(d, tz, "yyyy-MM-dd") : String(d || ""),
+      data: dataISO_(d, tz),
       tipo: String(r[4] || ""), estoque: String(r[3] || ""), primeiraOuRecorrente: String(r[6] || ""),
       parceiro: String(r[5] || ""), observacao: String(r[7] || ""), criadoEm: String(r[10] || "")
     };
-    if (r[8] !== "" && r[8] !== null && r[8] !== undefined) e.vgv = Number(r[8]);
+    if (r[8] !== "" && r[8] !== null && r[8] !== undefined) { var nv = numeroCelula_(r[8]); if (!isNaN(nv)) e.vgv = nv; }
     if (r[11]) e.convertidaDeProposta = String(r[11]);
     if (r[12]) e.status = String(r[12]);
     if (r[13]) e.motivo = String(r[13]);
@@ -498,7 +560,15 @@ function atualizarProposta_(gerenteId, criadoEm, texto, u) {
 
 /* =================== Gerente de Produto (GP) =================== */
 
-function gpVe_(tipo) { return pilarDoTipo_(tipo) === "Visitas" || pilarDoTipo_(tipo) === "Treinamento"; }
+// Decisão do Rogerio (18/12/2026, M-01): GP confirma o que acontece no
+// stand; treinamento na imobiliária não precisa de validação. Mesma lista
+// do TIPOS_GP_VALIDAVEIS no app.js — mudar nos dois lados juntos.
+var TIPOS_GP_VALIDAVEIS = {
+  "Visitas - Visita": 1, "Visitas - Retorno": 1,
+    "Treinamento - Em Stand": 1, "Treinamento - Plantão no stand": 1,
+    "Treinamento - Apresentação de produto no stand": 1
+};
+function gpVe_(tipo) { return !!TIPOS_GP_VALIDAVEIS[tipo]; }
 // tudo dos produtos do GP (pro resumo dele) — sem observação do gerente, sem valores,
 // sem motivo de perda e sem tratativas. Só visita e treino no stand são validáveis.
 function listEntriesGP_(u) {
@@ -516,7 +586,7 @@ function listEntriesGP_(u) {
     var d = r[0];
     out.push({
       gerenteId: String(r[9]), gerenteNome: String(r[1] || ""),
-      data: isDateValue_(d) ? Utilities.formatDate(d, tz, "yyyy-MM-dd") : String(d || ""),
+      data: dataISO_(d, tz),
       tipo: String(r[4] || ""), estoque: String(r[3] || ""), parceiro: String(r[5] || ""),
       unidade: String(r[14] || ""), status: String(r[12] || ""), criadoEm: String(r[10] || ""),
       validavel: gpVe_(String(r[4])),
@@ -588,11 +658,14 @@ function listCorretores_(gerenteId) {
 /* =================== Metas =================== */
 
 var METAS_LABELS = {
-  plantao: "Plantão de estoque",
+  plantao: "Plantão no stand",
   visita: "Visita a imobiliária",
-  apresentacao: "Apresentação de lançamento",
+  apresentacao: "Apresentação de produto",
   vgvMensal: "VGV do mês por gerente (R$)"
 };
+// Rótulos antigos na aba Metas (antes da correção de nomes de 18/12):
+// getMetas_ aceita como alternativa e setMetas_ reescreve na mesma linha.
+var METAS_LABELS_ANTIGOS = { plantao: "Plantão de estoque", apresentacao: "Apresentação de lançamento" };
 var METAS_PILAR = { plantao: "Treinamento", visita: "Treinamento", apresentacao: "Treinamento", vgvMensal: "Venda" };
 var METAS_PERIODO = { plantao: "Semana", visita: "Semana", apresentacao: "Semana", vgvMensal: "Mês" };
 
@@ -603,7 +676,11 @@ function getMetas_() {
   var por = {};
   rows.forEach(function (r) { por[String(r[1])] = r[2]; });
   var out = {};
-  Object.keys(METAS_LABELS).forEach(function (k) { out[k] = Number(por[METAS_LABELS[k]]) || 0; });
+  Object.keys(METAS_LABELS).forEach(function (k) {
+    var v = por[METAS_LABELS[k]];
+    if (v === undefined && METAS_LABELS_ANTIGOS[k]) v = por[METAS_LABELS_ANTIGOS[k]];
+    out[k] = Number(v) || 0;
+  });
   return out;
 }
 function setMetas_(metas) {
@@ -614,6 +691,11 @@ function setMetas_(metas) {
     var col = last < 2 ? [] : sh.getRange(2, 2, last - 1, 1).getValues();
     for (var i = 0; i < col.length; i++) {
       if (String(col[i][0]) === label) { sh.getRange(2 + i, 3).setValue(Number(metas[k]) || 0); return; }
+      if (METAS_LABELS_ANTIGOS[k] && String(col[i][0]) === METAS_LABELS_ANTIGOS[k]) {
+        sh.getRange(2 + i, 2).setValue(label); // migra o rótulo na mesma linha
+        sh.getRange(2 + i, 3).setValue(Number(metas[k]) || 0);
+        return;
+      }
     }
     sh.appendRow([METAS_PILAR[k], label, Number(metas[k]) || 0, METAS_PERIODO[k], ""]);
   });

@@ -19,7 +19,7 @@
 <!-- Satoshi (títulos) vem do CDN oficial da fonte, com DM Sans como alternativa
      automática caso o CDN não carregue — ver var(--titulo) em css/styles.css. -->
 <link rel="stylesheet" href="https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700&display=swap">
-<link rel="stylesheet" href="css/styles.css?v=20261218v">
+<link rel="stylesheet" href="css/styles.css?v=20261218x">
 </head>
 <body>
 
@@ -655,12 +655,12 @@
       <section id="d-metas" hidden>
         <div class="card">
           <h2>Metas de rotina (por semana)</h2>
-          <p class="hint">Vale para todos os gerentes. Como conta: <strong>plantão de estoque</strong> = treino Em Stand de qualquer produto, menos o Jesuíno · <strong>visita a imobiliária</strong> = treino Em Imobiliária · <strong>apresentação de lançamento</strong> = qualquer treino do Jesuíno (um treino do Jesuíno na imobiliária conta nas duas). Só conta o que foi realizado.</p>
-          <label for="m-plantao">Plantão de estoque</label>
+          <p class="hint">Vale para todos os gerentes. Como conta: <strong>plantão no stand</strong> = treino Em Stand de qualquer produto, menos o Jesuíno · <strong>visita a imobiliária</strong> = treino Em Imobiliária · <strong>apresentação de produto</strong> = apresentação de produto no stand ou na imobiliária, ou qualquer treino do Jesuíno (um treino do Jesuíno na imobiliária conta nas duas). Só conta o que foi realizado.</p>
+          <label for="m-plantao">Plantão no stand</label>
           <input type="number" min="0" id="m-plantao">
           <label for="m-visita">Visita a imobiliária</label>
           <input type="number" min="0" id="m-visita">
-          <label for="m-apresentacao">Apresentação de lançamento</label>
+          <label for="m-apresentacao">Apresentação de produto</label>
           <input type="number" min="0" id="m-apresentacao">
           <label for="m-vgv">Meta de VGV do mês, por gerente (R$)</label>
           <input type="number" min="0" step="100000" id="m-vgv" placeholder="3000000">
@@ -715,10 +715,9 @@
 <!-- Antes era js/db-local.js (guardava tudo só no navegador). Agora o Painel
      fala com a planilha Google Sheets via Apps Script — veja o README. Se
      quiser voltar a testar sem a planilha, troque esta linha de volta para
-     <script src="js/db-local.js?v=20261218v"></script>. -->
-<script src="js/instalar.js?v=20261218v"></script>
-<script src="js/db-sheets.js?v=20261218v"></script>
-<!-- html2canvas é carregado sob demanda no primeiro Exportar imagem (js/app.js). -->
-<script src="js/app.js?v=20261218v"></script>
+     <script src="js/db-local.js?v=20261218x"></script>. -->
+<script src="js/instalar.js?v=20261218x"></script>
+<script src="js/db-sheets.js?v=20261218x"></script>
+<script src="js/app.js?v=20261218x"></script>
 </body>
 </html>

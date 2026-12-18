@@ -130,8 +130,7 @@
         // propostas foram feitas nesse período") — só o VGV "em potencial"
         // desconta as que a gente já sabe que fecharam, pra não continuar
         // somando como "ainda em aberto" um negócio que já virou venda.
-        var jaConvertida = convertidas && e.criadoEm && convertidas[e.criadoEm];
-        if (!jaConvertida && e.status !== "Perdida"){
+        if (propostaAberta_(e, convertidas)){
           t.vgvPropostas += (typeof e.vgv === "number" && !isNaN(e.vgv)) ? e.vgv : 0;
         }
       }
@@ -143,11 +142,11 @@
     return t;
   }
   // Rotina da semana (regra definida em 24/11):
-  //  - Plantão de estoque  = treino "Em Stand" em qualquer produto, menos o Jesuíno;
+  //  - Plantão no stand  = treino "Em Stand" em qualquer produto, menos o Jesuíno;
   //  - Visita a imobiliária = treino "Em Imobiliária" (qualquer produto);
-  //  - Apresentação de lançamento = qualquer treino com produto Jesuíno.
+  //  - Apresentação de produto = apresentação no stand/na imobiliária ou qualquer treino Jesuíno.
   // Um treino do Jesuíno dentro da imobiliária conta nas duas últimas — é
-  // visita a imobiliária E apresentação de lançamento ao mesmo tempo.
+  // visita a imobiliária E apresentação de produto ao mesmo tempo.
   // Os nomes antigos continuam valendo, pra não zerar registros velhos.
   var LANCAMENTOS = { "Jesuíno": true };
   // w.X = realizados (contam na meta); w.ag.X = marcados/a confirmar (ainda não contam)
@@ -160,9 +159,9 @@
       if (st === "Cancelado") return;
       var alvo = st === "Agendado" ? w.ag : w;
       var lanc = !!LANCAMENTOS[e.estoque];
-      if (e.tipo === "Treinamento - Plantão de estoque" || (e.tipo === "Treinamento - Em Stand" && !lanc)) alvo.plantao++;
+      if (e.tipo === "Treinamento - Plantão no stand" || (e.tipo === "Treinamento - Em Stand" && !lanc)) alvo.plantao++;
       if (e.tipo === "Treinamento - Visita a imobiliária" || e.tipo === "Treinamento - Em Imobiliária") alvo.visita++;
-      if (e.tipo === "Treinamento - Apresentação de lançamento" || lanc) alvo.apresentacao++;
+      if (e.tipo === "Treinamento - Apresentação de produto no stand" || e.tipo === "Treinamento - Apresentação de produto na imobiliária" || lanc) alvo.apresentacao++;
     });
     return w;
   }
@@ -341,9 +340,9 @@
   function weekRowsHTML(w, metasNow){
     var ag = w.ag || {};
     var rows = [
-      ["Plantão de estoque", w.plantao, metasNow.plantao, ag.plantao || 0],
+      ["Plantão no stand", w.plantao, metasNow.plantao, ag.plantao || 0],
       ["Visita a imobiliária", w.visita, metasNow.visita, ag.visita || 0],
-      ["Apresentação de lançamento", w.apresentacao, metasNow.apresentacao, ag.apresentacao || 0]
+      ["Apresentação de produto", w.apresentacao, metasNow.apresentacao, ag.apresentacao || 0]
     ];
     var totalAg = rows.reduce(function(s, r){ return s + r[3]; }, 0);
     return rows.map(function(r){
@@ -873,25 +872,16 @@
     var convertidas = {};
     todos.forEach(function(x){ if (x.e.tipo === "Venda - Venda" && x.e.convertidaDeProposta) convertidas[x.e.convertidaDeProposta] = x; });
     var props = todos.filter(function(x){ return x.e.tipo === "Venda - Proposta"; });
-    var abertas = props.filter(function(x){ return !(x.e.criadoEm && convertidas[x.e.criadoEm]) && x.e.status !== "Perdida"; });
+    var abertas = props.filter(function(x){ return propostaAberta_(x.e, convertidas); });
     var fechadas = props.filter(function(x){ return x.e.criadoEm && convertidas[x.e.criadoEm]; });
     var perdidas = props.filter(function(x){ return !(x.e.criadoEm && convertidas[x.e.criadoEm]) && x.e.status === "Perdida"; });
     var hoje = hojeISO_();
     abertas.forEach(function(x){ x.dias = Math.max(0, diasEntre_(x.e.data, hoje)); });
     var pipeline = abertas.reduce(function(s, x){ return s + vgvNum_(x.e); }, 0);
-    var decididas = fechadas.length + perdidas.length;
-    var winRate = decididas ? fechadas.length / decididas : null;
-    var diasFechar = fechadas.map(function(x){ var v = convertidas[x.e.criadoEm].e; return Math.max(0, diasEntre_(x.e.data, v.data)); });
-    var ciclo = diasFechar.length ? Math.round(diasFechar.reduce(function(a,b){ return a + b; }, 0) / diasFechar.length) : null;
-    function probForecast(dias){
-      if (winRate == null) return 0;
-      if (!ciclo || dias <= ciclo) return winRate;
-      if (dias <= ciclo * 1.5) return winRate * 0.6;
-      return winRate * 0.3;
-    }
-    var forecast = winRate == null ? null : abertas.reduce(function(s, x){ return s + vgvNum_(x.e) * probForecast(x.dias); }, 0);
+    // Decisão do Rogerio (18/12/2026): FORECAST = PIPELINE. Sem desconto por
+    // idade (60%/30%) e sem taxa de ganho: forecast é a soma das abertas.
     return { abertas: abertas, fechadas: fechadas, perdidas: perdidas, pipeline: pipeline,
-      decididas: decididas, forecast: forecast };
+      decididas: fechadas.length + perdidas.length, forecast: pipeline };
   }
   function textoTratativasAtivas_(dados){
     var d = dados || dadosTratativasAtivas_();
@@ -920,9 +910,7 @@
   }
   function linhaForecastTratativas_(dados){
     var d = dados || dadosTratativasAtivas_();
-    var pipeline = "Pipeline " + fmtBRLCurto_(d.pipeline) + " (" + d.abertas.length + ")";
-    if (!d.decididas) return "forecast sem base ainda · " + pipeline + " · base: 0 decididas";
-    return "Forecast ponderado " + fmtBRLCurto_(d.forecast) + " · " + pipeline + " · base: " + d.decididas + " decididas";
+    return "Forecast " + fmtBRLCurto_(d.pipeline) + " (" + d.abertas.length + (d.abertas.length === 1 ? " proposta aberta" : " propostas abertas") + ")";
   }
   function textoCopiarTratativasAtivas_(){
     var dados = dadosTratativasAtivas_();
@@ -1326,7 +1314,7 @@
       else if (TIPOS_PILAR(e.tipo) === "Treinamento") b.treinamentos++;
       else if (e.tipo === "Venda - Proposta"){
         b.propostas++;
-        if (!(e.criadoEm && convertidas[e.criadoEm]) && e.status !== "Perdida") b.vgvAberto += (typeof e.vgv === "number" && !isNaN(e.vgv)) ? e.vgv : 0;
+        if (propostaAberta_(e, convertidas)) b.vgvAberto += (typeof e.vgv === "number" && !isNaN(e.vgv)) ? e.vgv : 0;
       }
       else if (e.tipo === "Venda - Venda"){
         b.vendas++;
@@ -1937,7 +1925,7 @@
     entries.forEach(function(e){
       if (e.tipo === "Venda - Venda" && e.convertidaDeProposta) convertidas[e.convertidaDeProposta] = true;
     });
-    return entries.filter(function(e){ return e.tipo === "Venda - Proposta" && e.criadoEm && !convertidas[e.criadoEm] && e.status !== "Perdida"; })
+    return entries.filter(function(e){ return propostaAberta_(e, convertidas); })
       .sort(function(a,b){ return (b.data||"").localeCompare(a.data||""); });
   }
   function populateConversaoSelect_(){
@@ -2294,8 +2282,17 @@
     return m;
   }
   function normProd_(s){ return String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim(); }
+  // Decisão do Rogerio (18/12/2026, M-01): GP confirma o que acontece no
+  // stand. Treinamento na imobiliária NÃO precisa de validação. Mesma lista
+  // do gpVe_() no Code.gs — mudar nos dois lados juntos. Validações antigas
+  // de treino na imobiliária ficam como estão (histórico).
+  var TIPOS_GP_VALIDAVEIS = {
+    "Visitas - Visita": 1, "Visitas - Retorno": 1,
+    "Treinamento - Em Stand": 1, "Treinamento - Plantão no stand": 1,
+    "Treinamento - Apresentação de produto no stand": 1
+  };
   function gpCobre_(e, mapa){
-    return !!(mapa[normProd_(e.estoque)] && (TIPOS_PILAR(e.tipo) === "Visitas" || TIPOS_PILAR(e.tipo) === "Treinamento"));
+    return !!(mapa[normProd_(e.estoque)] && TIPOS_GP_VALIDAVEIS[e.tipo]);
   }
   function gpTagHTML_(e){
     if (!me || me.papel !== "diretor" || !e.gpValidacao) return "";
@@ -2308,9 +2305,14 @@
   // Cada atualização do gerente vira uma linha de histórico (nada se apaga).
   // A proposta sempre mostra a última; sem nenhuma, vale a observação original.
   var PRAZO_TRATATIVA = 7;
-  function propostaAberta_(e, lista){
-    if (e.tipo !== "Venda - Proposta" || e.status === "Perdida" || !e.criadoEm) return false;
-    return !(lista || []).some(function(v){ return v.tipo === "Venda - Venda" && v.convertidaDeProposta === e.criadoEm; });
+  // Regra ÚNICA de proposta aberta (auditoria 18/12, C-01): Venda - Proposta,
+  // não Perdida, não Cancelado, não convertida em venda. `convertidas` pode
+  // ser o mapa {criadoEm: venda/true} ou a lista de registros do gerente.
+  function propostaAberta_(e, convertidas){
+    if (!e || e.tipo !== "Venda - Proposta" || e.status === "Perdida" || e.status === "Cancelado" || !e.criadoEm) return false;
+    if (!convertidas) return true;
+    if (Array.isArray(convertidas)) return !convertidas.some(function(v){ return v.tipo === "Venda - Venda" && v.convertidaDeProposta === e.criadoEm; });
+    return !convertidas[e.criadoEm];
   }
   function historicoTratativas_(e){
     var h = [];
@@ -2573,7 +2575,7 @@
     if (o.podeEditar) acoes.push('<button type="button" class="lnk" data-acao="editar"' + base + '>Editar</button>');
     if (o.podeExcluir && e.criadoEm) acoes.push('<button type="button" class="lnk perigo hold-confirm" data-acao="excluir" title="Segure para confirmar"' + base + '>Excluir (segure)</button>');
     return '<div class="log-row"><div class="d">' + d + '</div><div class="t">' +
-      (o.who ? '<span class="who">' + renderEscaped(o.who) + '</span> · ' : '') + label + ' ' + (e.tipo === "Venda - Proposta" && !propAberta && e.status !== "Perdida" ? '<span class="st st-ganha">virou venda</span>' : statusTagHTML_(e)) + gpTagHTML_(e) +
+      (o.who ? '<span class="who">' + renderEscaped(o.who) + '</span> · ' : '') + label + ' ' + (e.tipo === "Venda - Proposta" && !propAberta && e.status !== "Perdida" && e.status !== "Cancelado" ? '<span class="st st-ganha">virou venda</span>' : statusTagHTML_(e)) + gpTagHTML_(e) +
       (o.sub ? '<div class="sub-nomes">' + o.sub + '</div>' : '') +
       (e.motivo ? '<div class="sub-nomes">Motivo: ' + renderEscaped(e.motivo) + '</div>' : '') +
       (e.tipo === "Venda - Proposta" ? '<div class="trat-linha">' + tratativaHTML_(e, { gid: o.gid, aberta: propAberta }) + '</div>' : '') +
@@ -2935,7 +2937,7 @@
       .sort(function(a,b){ return ((logins[a] || {}).nome || "").localeCompare((logins[b] || {}).nome || ""); });
     var wb = weekBounds(), meta = metaVgvGerente_();
     function cel(v, m, a){ return '<td class="' + (v >= m ? "ok-txt" : "baixo-txt") + '">' + v + ' / ' + m + (a ? ' <span class="hint-inline">+' + a + ' ag.</span>' : '') + '</td>'; }
-    $("m-time").innerHTML = ids.length ? '<table class="prod-table"><thead><tr><th>Gerente</th><th>Plantão</th><th>Visita imob.</th><th>Apres. Jesuíno</th><th>VGV do mês</th></tr></thead><tbody>' +
+    $("m-time").innerHTML = ids.length ? '<table class="prod-table"><thead><tr><th>Gerente</th><th>Plantão</th><th>Visita imob.</th><th>Apres. produto</th><th>VGV do mês</th></tr></thead><tbody>' +
       ids.map(function(id){
         var raw = entriesByGerente[id] || [], w = computeWeek(raw, wb), v = vgvDoMes_(raw);
         return '<tr><td class="produto-nome">' + renderEscaped((logins[id] || {}).nome || id) + '</td>' +
@@ -2964,20 +2966,6 @@
         renderProdutosTable(); renderTeamLog(); renderAbasNovas_(); renderMetasTime_();
       });
     }
-    if (false) ids.forEach(function(id){
-      if (unsubEntries[id]) return;
-      unsubEntries[id] = db.collection("registros/" + id + "/entries").onSnapshot(function(esnap){
-        entriesByGerente[id] = esnap.docs.map(function(d){ return d.data(); });
-        if (rascunhoAberto_($("view-diretor"))) return; // tem gente digitando: redesenha na próxima
-        renderDiretorDashboard();
-        renderResumoExecutivo();
-        renderIndividualGerente();
-        renderProdutosTable();
-        renderTeamLog();
-        renderAbasNovas_();
-        renderMetasTime_();
-      });
-    });
     Object.keys(unsubEntries).forEach(function(id){
       if (ids.indexOf(id) === -1){
         try{ unsubEntries[id](); }catch(e){}
@@ -3102,10 +3090,8 @@
         if (e.tipo === "Venda - Venda" && e.convertidaDeProposta) convertidas[e.convertidaDeProposta] = true;
       });
       raw.forEach(function(e){
-        if (e.tipo !== "Venda - Proposta") return;
         if (dState.estoque && e.estoque !== dState.estoque) return;
-        if (e.status === "Perdida" || e.status === "Cancelado") return;
-        if (e.criadoEm && convertidas[e.criadoEm]) return;
+        if (!propostaAberta_(e, convertidas)) return;
         potencialAberto += (typeof e.vgv === "number" && !isNaN(e.vgv)) ? e.vgv : 0;
       });
     });
@@ -3221,7 +3207,7 @@
     var convertidas = {};
     todos.forEach(function(x){ if (x.e.tipo === "Venda - Venda" && x.e.convertidaDeProposta) convertidas[x.e.convertidaDeProposta] = x; });
     var props = todos.filter(function(x){ return x.e.tipo === "Venda - Proposta"; });
-    var abertas = props.filter(function(x){ return !(x.e.criadoEm && convertidas[x.e.criadoEm]) && x.e.status !== "Perdida"; });
+    var abertas = props.filter(function(x){ return propostaAberta_(x.e, convertidas); });
     var fechadas = props.filter(function(x){ return x.e.criadoEm && convertidas[x.e.criadoEm]; });
     var perdidas = props.filter(function(x){ return !(x.e.criadoEm && convertidas[x.e.criadoEm]) && x.e.status === "Perdida"; });
     props.forEach(function(x){
@@ -3237,29 +3223,14 @@
     var diasFechar = fechadas.map(function(x){ var v = convertidas[x.e.criadoEm].e; return Math.max(0, diasEntre_(x.e.data, v.data)); });
     var mediaFechar = diasFechar.length ? Math.round(diasFechar.reduce(function(a,b){ return a + b; }, 0) / diasFechar.length) : null;
 
-    // Forecast ponderado: probabilidade pela idade da proposta vs ciclo de venda.
-    var decididasForecast = fechadas.length + perdidas.length;
-    var winRate = decididasForecast ? fechadas.length / decididasForecast : null;
-    var ciclo = mediaFechar;
-    function probForecast_(dias){
-      if (winRate == null) return 0;
-      if (!ciclo || dias <= ciclo) return winRate;
-      if (dias <= ciclo * 1.5) return winRate * 0.6;
-      return winRate * 0.3;
-    }
-    var forecast = winRate == null ? null : abertas.reduce(function(s2, x){ return s2 + vgvNum_(x.e) * probForecast_(x.dias); }, 0);
-    var vgvDecidido = fechadas.concat(perdidas).reduce(function(s2, x){ return s2 + vgvNum_(x.e); }, 0);
-    var vgvGanho = fechadas.reduce(function(s2, x){ return s2 + vgvNum_(x.e); }, 0);
+    // Decisão do Rogerio (18/12/2026): FORECAST = PIPELINE (soma das
+    // propostas abertas), sem desconto por idade nem taxa de ganho.
     if ($("pp-forecast")){
-      $("pp-forecast-sub").textContent = winRate == null
-        ? "Sem proposta decidida ainda: forecast não calculado (nada de taxa presumida). Pipeline é o número válido."
-        : "Leitura, não promessa: taxa de ganho " + Math.round(winRate * 100) + "% sobre " + decididasForecast + " decidida(s) (" + fechadas.length + " ganha(s), " + perdidas.length + " perdida(s)); por valor, ganhas são " + (vgvDecidido ? Math.round(vgvGanho / vgvDecidido * 100) : 0) + "% do VGV decidido" + (ciclo ? "; ciclo médio " + ciclo + "d sobre " + fechadas.length + " venda(s)." : "; sem ciclo médio ainda, sem desconto por idade.");
+      $("pp-forecast-sub").textContent = "Forecast = soma das propostas abertas (regra do Rogerio, 18/12).";
       $("pp-forecast").innerHTML =
-        statTile(forecast == null ? "—" : fmtBRLCurto_(forecast), "Forecast ponderado (base: " + decididasForecast + " decididas)") +
-        statTile(fmtBRLCurto_(totalAberto), "Pipeline total em aberto (" + abertas.length + ")") +
+        statTile(fmtBRLCurto_(totalAberto), "Forecast (pipeline em aberto) (" + abertas.length + ")") +
         statTile(concentracao + "%", "Peso da maior proposta");
-      $("pp-forecast-lista").innerHTML = abertas.slice().sort(function(a,b){ return vgvNum_(b.e) * probForecast_(b.dias) - vgvNum_(a.e) * probForecast_(a.dias); }).map(function(x){
-        var p = Math.round(probForecast_(x.dias) * 100);
+      $("pp-forecast-lista").innerHTML = abertas.slice().sort(function(a,b){ return vgvNum_(b.e) - vgvNum_(a.e); }).map(function(x){
         return '<div class="alert-row"><strong>' + fmtBRLCurto_(vgvNum_(x.e)) + '</strong> · ' + renderEscaped(x.e.estoque || "—") +
           (unidadeDe_(x.e) ? ' unid. ' + renderEscaped(unidadeDe_(x.e)) : '') + ' · ' + renderEscaped(x.who) +
           ' · aberta há ' + x.dias + 'd</div>';
@@ -3639,6 +3610,8 @@
     var lista = gprLista_(b).slice().sort(function(x, y){ return (x.data || "").localeCompare(y.data || "") || (x.estoque || "").localeCompare(y.estoque || ""); });
     var cel = function(v){ v = String(v == null ? "" : v); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; return /[";\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
     var tipoTxt = function(t){ return { "Visitas - Visita": "Visita", "Visitas - Retorno": "Retorno", "Treinamento - Em Stand": "Treinamento no stand",
+      "Treinamento - Plantão no stand": "Plantão no stand", "Treinamento - Apresentação de produto no stand": "Apresentação no stand",
+      "Treinamento - Apresentação de produto na imobiliária": "Apresentação na imobiliária",
       "Treinamento - Em Imobiliária": "Treinamento na imobiliária", "Venda - Proposta": "Proposta", "Venda - Venda": "Venda" }[t] || t; };
     var linhas = [["Data", "Tipo", "Produto", "Gerente", "Parceiro"]].concat(lista.map(function(e){
       var p = e.data.split("-");

@@ -75,9 +75,10 @@ function ultimaAtualizacao_(cel) {
 }
 function paraData_(v) {
   if (v instanceof Date) return new Date(v.getFullYear(), v.getMonth(), v.getDate());
-  var m = /^(\d{2})\/(\d{2})\/(\d{4})/.exec(String(v || ""));
+  var t = String(v || "").trim();
+  var m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(t);
   if (m) return new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1]));
-  m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(v || ""));
+  m = /^(\d{4})-(\d{2})-(\d{2})/.exec(t);
   if (m) return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
   return null;
 }
@@ -85,7 +86,7 @@ function paraNumero_(v) {
   if (typeof v === "number") return v;
   var s = String(v || "").replace(/[^\d,.-]/g, "");
   if (!s) return 0;
-  s = s.replace(/\./g, "").replace(",", ".");
+  s = s.replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", "."); // ponto só é milhar com 3 dígitos depois
   var n = Number(s);
   return isNaN(n) ? 0 : n;
 }
@@ -105,6 +106,11 @@ function feito_(e) {
   return e.data <= hoje;
 }
 
+// Regra ÚNICA de proposta aberta (auditoria 18/12, C-01), igual ao Painel:
+// Venda - Proposta, não Perdida, não Cancelado, não convertida em venda.
+function propostaAberta_(e, convertidas) {
+  return e.tipo === "Venda - Proposta" && !!e.criadoEm && e.status !== "Perdida" && e.status !== "Cancelado" && !convertidas[e.criadoEm];
+}
 function totais_(lista, todos) {
   var convertidas = {};
   (todos || lista).forEach(function (e) { if (e.tipo === "Venda - Venda" && e.convertidaDe) convertidas[e.convertidaDe] = true; });
@@ -114,7 +120,7 @@ function totais_(lista, todos) {
     var pilar = e.tipo.split(" - ")[0];
     if (pilar === "Visitas") t.visitas++;
     else if (pilar === "Treinamento") t.treinos++;
-    else if (e.tipo === "Venda - Proposta") { t.propostas++; if (!convertidas[e.criadoEm] && e.status !== "Perdida") t.aberto += e.vgv; }
+    else if (e.tipo === "Venda - Proposta") { t.propostas++; if (propostaAberta_(e, convertidas)) t.aberto += e.vgv; }
     else if (e.tipo === "Venda - Venda") { t.vendas++; t.vgv += e.vgv; }
   });
   return t;
@@ -238,7 +244,7 @@ function montarSemanal_() {
   var conv = {};
   todos.forEach(function (e) { if (e.tipo === "Venda - Venda" && e.convertidaDe) conv[e.convertidaDe] = true; });
   var hoje = new Date();
-  var abertas = todos.filter(function (e) { return e.tipo === "Venda - Proposta" && !conv[e.criadoEm] && e.status !== "Perdida"; })
+  var abertas = todos.filter(function (e) { return propostaAberta_(e, conv); })
     .sort(function (a, b) { return a.data - b.data; });
   if (abertas.length) {
     var soma = abertas.reduce(function (s, e) { return s + e.vgv; }, 0);
