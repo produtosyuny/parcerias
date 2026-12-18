@@ -1013,6 +1013,7 @@
     nomes.forEach(function(n){ Object.keys(tot).forEach(function(k){ tot[k] += porGer[n][k]; }); });
     var validados = tot.total - tot.sem;
     window.__gpListas = { sem: [], acompanhou: [], sozinho: [], naoteve: [], ok: [] };
+    window.__gpPeriodo = fmtRange(b);
     todosRegistros_().forEach(function(x){
       var e = x.e;
       if (!e.data || e.data < ini || e.data > fim) return;
@@ -1020,11 +1021,11 @@
       if (e.status === "Cancelado") return;
       if (e.data > todayISO()) return;
       var k = e.gpValidacao && window.__gpListas.hasOwnProperty(e.gpValidacao) ? e.gpValidacao : "sem";
-      window.__gpListas[k].push(x.who + " · " + fmtDM(e.data) + " · " + e.tipo + " · " + (e.estoque || "—") + " · " + (e.parceiro || "—"));
+      window.__gpListas[k].push({ gerente: x.who, gp: (mapaGPResumo[normProd_(e.estoque)] || []).join(", ") || "GP", data: e.data, tipo: TIPOS_PILAR(e.tipo) === "Treinamento" ? "Treino" : "Visita", produto: e.estoque || "—", parceiro: e.parceiro || "—", obs: e.gpObs || "", quem: e.gpQuem || "" });
     });
     function gpTile(n, l, k){ return '<div class="stat" data-gp-lista="' + k + '" style="cursor:pointer"><div class="n">' + n + '</div><div class="l">' + l + ' · toque para ver</div></div>'; }
     $("r-gp").innerHTML =
-      gpTile(validados + " de " + tot.total, "Validados pelo GP (só produtos com GP)", "sem") +
+      gpTile(tot.sem, "Aguardando GP", "sem") +
       gpTile(tot.acompanhou, "GP acompanhou junto", "acompanhou") +
       gpTile(tot.sozinho, "GP atendeu sozinho", "sozinho") +
       gpTile(tot.naoteve, "Não aconteceu", "naoteve");
@@ -1032,6 +1033,44 @@
       var c = porGer[n], v = c.total - c.sem;
       return '<div class="alert-row"><strong>' + renderEscaped(n) + '</strong> · ' + v + "/" + c.total + ' validados · acompanhou ' + c.acompanhou + ' · sozinho ' + c.sozinho + ' · não teve ' + c.naoteve + (c.sem ? ' · aguardando GP ' + c.sem : '') + '</div>';
     }).join("") : '<p class="empty">Sem visitas ou treinamentos em produto com GP no período.</p>';
+  }
+
+  function textoListaGP_(titulo, grupos){
+    var linhas = ["*" + titulo + " — " + (window.__gpPeriodo || "") + "*", ""];
+    Object.keys(grupos).sort().forEach(function(nome){
+      linhas.push("*" + nome + " (" + grupos[nome].length + ")*");
+      grupos[nome].forEach(function(r){
+        linhas.push("• " + fmtDM(r.data) + " · " + r.tipo + " · " + r.produto + " · " + r.parceiro + (r.obs ? " — GP: " + r.obs : ""));
+      });
+      linhas.push("");
+    });
+    return linhas.join("\n").trim();
+  }
+  function copiarTextoGP_(txt){
+    if (navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(txt).then(function(){ toast("Lista copiada."); }).catch(function(){ abrirTextoParaCopiar_(txt); });
+    } else abrirTextoParaCopiar_(txt);
+  }
+  function abrirListaGP_(k){
+    var titulos = { sem: "Aguardando GP", acompanhou: "GP acompanhou junto", sozinho: "GP atendeu sozinho", naoteve: "Não aconteceu" };
+    var lista = (window.__gpListas || {})[k] || [];
+    var porGP = (k === "sem");
+    var grupos = {};
+    lista.forEach(function(r){ var nome = porGP ? r.gp : r.gerente; (grupos[nome] = grupos[nome] || []).push(r); });
+    var titulo = titulos[k] + " (" + lista.length + ") — " + (window.__gpPeriodo || "");
+    var corpo = lista.length ? Object.keys(grupos).sort().map(function(nome){
+      var btn = (k === "acompanhou") ? "" : ' <button type="button" class="btn secondary btn-sm" data-copiar-gp="' + renderEscaped(nome) + '">Copiar lista</button>';
+      return '<div class="alert-row"><strong>' + renderEscaped(nome) + ' (' + grupos[nome].length + ')</strong>' + btn +
+        grupos[nome].map(function(r){ return '<div>' + fmtDM(r.data) + ' · ' + renderEscaped(r.tipo) + ' · ' + renderEscaped(r.produto) + ' · ' + renderEscaped(r.parceiro) + (r.obs ? '<div class="sub-nomes">GP: ' + renderEscaped(r.obs) + '</div>' : '') + '</div>'; }).join("") + '</div>';
+    }).join("") : '<p class="empty">Nenhum registro nessa lista no período.</p>';
+    var rodape = (lista.length && k !== "acompanhou") ? '<button type="button" class="btn btn-sm" data-copiar-gp-tudo="1">Copiar tudo</button>' : "";
+    var fundo = abrirJanela_(titulo, corpo, { rodape: rodape });
+    fundo.addEventListener("click", function(ev){
+      var b1 = ev.target.closest ? ev.target.closest("[data-copiar-gp]") : null;
+      var b2 = ev.target.closest ? ev.target.closest("[data-copiar-gp-tudo]") : null;
+      if (b1){ var nome = b1.getAttribute("data-copiar-gp"); var g = {}; g[nome] = grupos[nome]; copiarTextoGP_(textoListaGP_(titulos[k], g)); }
+      else if (b2){ copiarTextoGP_(textoListaGP_(titulos[k], grupos)); }
+    });
   }
   function renderResumoExecutivo(){
     if (!me || me.papel !== "diretor") return;
@@ -2710,10 +2749,7 @@
       return;
     }
     var tile = t.closest ? t.closest("[data-gp-lista]") : null;
-    if (tile){
-      var lista = (window.__gpListas || {})[tile.getAttribute("data-gp-lista")] || [];
-      toast(lista.length ? lista.length + " registro(s) nessa lista." : "Nenhum registro nessa lista.");
-    }
+    if (tile) abrirListaGP_(tile.getAttribute("data-gp-lista"));
   });
   function renderMeParceiros(){
     var box = $("g-parceiros-lista");
