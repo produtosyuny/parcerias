@@ -2556,7 +2556,8 @@
     box.classList.remove("pilha-avisos");
     box.innerHTML =
       (dormentesMeus.length ? '<h2>Parceiro há mais de 15 dias sem contato (' + dormentesMeus.length + ')</h2><p class="hint">Já teve visita, treino, proposta ou venda com você. Um contato mantém a carteira viva.</p>' +
-        dormentesMeus.map(function(r){ return '<div class="alert-row"><strong>' + renderEscaped(r.nome) + '</strong> · último contato ' + fmtDM(r.ultimo) + ' <span class="idade alta">' + r.dias + 'd</span></div>'; }).join("") : "") +
+        '<p class="hint">Arraste para o lado para atualizar: direita é ligação, esquerda é mensagem.</p>' +
+        dormentesMeus.map(function(r){ return '<div class="alert-row aviso-arrastavel" data-nome="' + renderEscaped(r.nome) + '"><div class="fundo-arraste"><span>📞</span><span>💬</span></div><div class="conteudo-arraste"><strong>' + renderEscaped(r.nome) + '</strong> · último contato ' + fmtDM(r.ultimo) + ' <span class="idade alta">' + r.dias + 'd</span></div></div>'; }).join("") : "") +
       (pend.length ? '<h2>Confirme o que aconteceu (' + pend.length + ')</h2><p class="hint">Estavam agendados e a data já chegou. Só entram nos números depois de confirmados.</p>' +
         pend.map(function(e){ return registroRowHTML(e, { gid: me.id, podeEditar: true }); }).join("") : "");
   }
@@ -2643,26 +2644,28 @@
   (function(){
     var inicioX = null, cardAtual = null;
     document.addEventListener("pointerdown", function(ev){
-      var c = ev.target.closest ? ev.target.closest("#g-parceiros-lista .parada") : null;
+      var c = ev.target.closest ? ev.target.closest("#g-parceiros-lista .parada, .aviso-arrastavel") : null;
       if (!c) return; cardAtual = c; inicioX = ev.clientX; c.classList.add("arrastando");
     }, { passive: true });
     document.addEventListener("pointermove", function(ev){
       if (!cardAtual || inicioX === null) return;
       var dx = ev.clientX - inicioX;
-      if (dx > 0) cardAtual.style.transform = "translateX(" + Math.min(dx, 110) + "px)";
+      var alvo = cardAtual.querySelector(".conteudo-arraste") || cardAtual;
+      alvo.style.transform = "translateX(" + Math.max(-110, Math.min(dx, 110)) + "px)";
     }, { passive: true });
     document.addEventListener("pointerup", function(ev){
       if (!cardAtual) return;
       var c = cardAtual, dx = (ev.clientX - (inicioX || 0));
       cardAtual = null; inicioX = null; c.classList.remove("arrastando");
-      if (dx > 80){
+      if (Math.abs(dx) > 80){
         var nome = c.getAttribute("data-nome");
+        var acaoArraste = dx > 0 ? "liguei" : "mensagem";
         c.style.maxHeight = c.offsetHeight + "px";
         requestAnimationFrame(function(){ c.classList.add("fechando"); });
-        registrarContatoParceiro_(nome, "mensagem").then(function(){ toast("Contato registrado: mandei mensagem para " + nome + "."); })
+        registrarContatoParceiro_(nome, acaoArraste).then(function(){ toast("Contato registrado: " + (acaoArraste === "liguei" ? "liguei" : "mandei mensagem") + " para " + nome + "."); })
           .catch(function(){ c.classList.remove("fechando"); c.style.transform = ""; toast("Não consegui registrar. Tente de novo."); });
         var t = document.createElement("div"); t.className = "toast-desfazer";
-        t.innerHTML = '<span>Arraste registrado como mensagem</span><button type="button">Desfazer</button>';
+        t.innerHTML = '<span>Arraste registrado como ' + (acaoArraste === 'liguei' ? 'ligação' : 'mensagem') + '</span><button type="button">Desfazer</button>';
         document.body.appendChild(t);
         var timer = setTimeout(function(){ t.remove(); }, 5000);
         t.querySelector("button").addEventListener("click", function(){
