@@ -1541,25 +1541,48 @@
     return null;
   }
 
+  // Cada aba tem endereço próprio (#d-propostas, #d-agenda, #g-novo...):
+  // abrir o link cai direto na aba, e clicar numa aba atualiza o hash sem
+  // recarregar nem poluir o histórico (replaceState).
+  function selecionarAba_(view, id){
+    if (!view) return false;
+    var tabs = view.querySelectorAll(".tab"), alvo = null;
+    tabs.forEach(function(t){ if (t.getAttribute("data-tab") === id) alvo = t; });
+    if (!alvo) return false;
+    tabs.forEach(function(t){ t.setAttribute("aria-selected", t === alvo ? "true" : "false"); });
+    tabs.forEach(function(t){
+      var sec = document.getElementById(t.getAttribute("data-tab"));
+      if (sec) sec.hidden = t !== alvo;
+    });
+    // a aba "Produtos" mede a largura da tabela pra decidir se mostra a
+    // sombra de "arrasta pro lado" — enquanto a aba está escondida
+    // (hidden), scrollWidth/clientWidth dão os dois 0, então a medição
+    // de quando ela foi renderizada (ainda escondida) não vale nada;
+    // refaz agora que a aba realmente ficou visível.
+    if (id === "d-produtos" && typeof renderProdutosTable === "function") renderProdutosTable();
+    if (["d-propostas", "d-parceiros", "d-agenda", "d-mercado"].indexOf(id) !== -1) renderAbasNovas_();
+    return true;
+  }
+  function abaDoHash_(){
+    try { return decodeURIComponent(String(location.hash || "").replace(/^#/, "")); }
+    catch(e){ return ""; }
+  }
   function wireTabs(){
     document.querySelectorAll(".tabs").forEach(function(group){
       var tabs = group.querySelectorAll(".tab");
       tabs.forEach(function(tab){
         tab.addEventListener("click", function(){
-          tabs.forEach(function(t){ t.setAttribute("aria-selected", t === tab ? "true" : "false"); });
-          var parent = group.parentElement;
-          parent.querySelectorAll(":scope > section").forEach(function(sec){
-            sec.hidden = sec.id !== tab.dataset.tab;
-          });
-          // a aba "Produtos" mede a largura da tabela pra decidir se mostra a
-          // sombra de "arrasta pro lado" — enquanto a aba está escondida
-          // (hidden), scrollWidth/clientWidth dão os dois 0, então a medição
-          // de quando ela foi renderizada (ainda escondida) não vale nada;
-          // refaz agora que a aba realmente ficou visível.
-          if (tab.dataset.tab === "d-produtos" && typeof renderProdutosTable === "function") renderProdutosTable();
-          if (["d-propostas", "d-parceiros", "d-agenda", "d-mercado"].indexOf(tab.dataset.tab) !== -1) renderAbasNovas_();
+          selecionarAba_(group.parentElement, tab.dataset.tab);
+          try { history.replaceState(null, "", "#" + tab.dataset.tab); } catch(e){}
         });
       });
+    });
+    window.addEventListener("hashchange", function(){
+      var id = abaDoHash_();
+      if (!id || !me) return;
+      var view = me.papel === "diretor" ? $("view-diretor")
+        : me.papel === "gp" ? $("view-gp") : $("view-gerente");
+      selecionarAba_(view, id);
     });
   }
 
@@ -1672,7 +1695,7 @@
       }).catch(function(err){
         btn.disabled = false;
         $("login-error").textContent = (err && err.code === "bloqueado")
-          ? "Muitas tentativas erradas. Confira a senha e tente de novo."
+          ? "Muitas tentativas erradas. Aguarde 15 minutos e tente de novo."
           : (err && err.code === "senha") ? "Nome ou senha incorretos." : "Não foi possível entrar agora. Tente de novo.";
         show($("login-error"));
       });
@@ -1878,7 +1901,7 @@
       $("role-badge").textContent = "Gerente de Produto";
       $("hdr-sub").textContent = me.nome;
       hide($("view-diretor")); hide($("view-gerente")); show($("view-gp"));
-      
+      resetTabs($("view-gp"));
       enterGPView_();
       return;
     }
@@ -2740,7 +2763,14 @@
     }).catch(function(){ toast("Não consegui registrar. Tente de novo."); });
   });
 
-  function resetTabs(view){ if(!view) return; var tabs=view.querySelectorAll(".tab"); tabs.forEach(function(t,i){ t.setAttribute("aria-selected", i===0?"true":"false"); var sec=document.getElementById(t.getAttribute("data-tab")); if(sec) sec.hidden=i!==0; }); }
+  function resetTabs(view){
+    if (!view) return;
+    // se o endereço pede uma aba desta visão (#d-propostas...), entra nela;
+    // senão, primeira aba, como antes.
+    if (selecionarAba_(view, abaDoHash_())) return;
+    var primeira = view.querySelector(".tab");
+    if (primeira) selecionarAba_(view, primeira.getAttribute("data-tab"));
+  }
   function slugify(nome){ return String(nome||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"")||"gerente"; }
   function uniqueId(base){ return base; }
 
