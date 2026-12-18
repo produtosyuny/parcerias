@@ -64,7 +64,7 @@ mostra de onde veio cada corretor.
 
 - **Painel mostra "Não foi possível conectar"**: a parte 1 (Nova versão do
   Code.gs) não foi publicada. Repita o passo 6.
-- **Senha certa e não entra**: depois de 5 erros o login trava 15 minutos.
+- **Senha errada repetida**: a tentativa fica lenta; a senha certa continua entrando.
 - **Quer voltar atrás**: no Apps Script, Gerenciar implantações → lápis →
   escolha a versão anterior. No GitHub, reenvie os arquivos antigos (estão em
   Downloads\painel-parcerias no seu notebook).

@@ -12,7 +12,8 @@ js/db-sheets.js        liga o Painel na planilha Google Sheets via Apps Script �
 js/app.js              toda a lógica do painel (formulário, gráficos, filtros, VGV...)
 data/config.json      lista de estoques/lançamentos, metas padrão e a conexão com a planilha
 assets/yuny-logo.png   logo da Yuny usada no cabeçalho (extraída do repo do Tabelão comercial)
-Code.gs                código pra colar no Apps Script da planilha (não faz parte do site em si)
+apps-script/Code.gs    código pra colar no Apps Script da planilha (não faz parte do site em si)
+apps-script/relatorios.gs  e-mails automáticos (arquivo a mais no mesmo Apps Script)
 ```
 
 ### Identidade visual
@@ -97,7 +98,7 @@ tendo virado venda de verdade.
 Agora, ao registrar uma **Venda**, aparece um campo opcional "Isso veio de
 uma proposta já registrada?" com a lista das propostas em aberto desse
 gerente (data + parceiro + estoque + valor). Vinculando, aquela proposta
-sai do cálculo de "Potencial em propostas abertas" em todo o Painel (Resumo,
+sai do cálculo de "Propostas do período em aberto" em todo o Painel (Resumo,
 Individual, Visão geral e a própria visão do gerente) — sem apagar nada:
 a contagem de "N propostas no período" continua contando as duas, porque
 isso é histórico (quantas propostas foram feitas), só o valor em R$ que
@@ -124,7 +125,7 @@ que só apareceria rolando a tela, e baixa como um arquivo `.png` — pra não
 precisar mais printar a tela na mão pra mandar pro WhatsApp.
 
 Por baixo dos panos usa uma biblioteca de terceiros (html2canvas), carregada
-de um CDN público (cdnjs) — então depende de internet; sem conexão, aparece
+sob demanda de um CDN público (cdnjs) só no primeiro clique — não atrasa a abertura; depende de internet nesse clique; sem conexão, aparece
 um aviso pedindo pra verificar a internet e tentar de novo, em vez de travar.
 Vale testar depois de subir, porque não deu pra testar esse botão 100% aqui
 no meu ambiente (um bloqueio de rede específico daqui, não do seu site) —
@@ -141,16 +142,15 @@ atualizar metas...). Isso é feito pelo arquivo `js/db-sheets.js`.
 
 1. Abra a planilha **registro_parcerias** no Google Drive.
 2. Menu **Extensões → Apps Script**.
-3. Apague o que estiver lá e cole todo o conteúdo do arquivo `Code.gs` (está junto com
-   estes arquivos do Painel).
+3. Apague o que estiver lá e cole todo o conteúdo do arquivo `apps-script/Code.gs`.
 4. Salve (ícone de disquete).
 5. **Implantar → Nova implantação → tipo "App da Web"**.
 6. "Executar como": **Eu**. "Quem pode acessar": **Qualquer pessoa**.
 7. Clique em Implantar e autorize quando o Google pedir (é o seu script acessando a sua
    própria planilha).
 8. Copie a URL que aparece (termina em `/exec`).
-9. Abra `data/config.json` e cole essa URL no campo `"sheetsWebAppUrl"`. Não precisa tocar
-   no `"sheetsToken"` — ele já está igual ao que está em `Code.gs`.
+9. Abra `data/config.json` e cole essa URL no campo `"sheetsWebAppUrl"`. Não existe
+   token no site: o acesso é por login/senha conferidos no servidor.
 
 Pronto: a partir daí, o que qualquer gerente registrar no Painel aparece na planilha (e
 no Dashboard dela) em poucos segundos, e o Painel também lê a planilha — então os dados
@@ -162,11 +162,12 @@ vez de gerar uma nova (senão precisaria colar uma URL nova no `config.json` de 
 
 ### ⚠️ Sobre segurança
 
-O Web App usa um "token" simples (já vem preenchido em `Code.gs` e em `config.json`) só
-pra dificultar que alguém que ache a URL por acaso consiga usá-la sem esforço nenhum —
-não é uma senha forte de verdade. E as senhas de login do Painel (diretor/gerentes) ficam
-em texto puro na aba "Login" da planilha. Pra esse uso interno, pequeno e de time, isso é
-uma troca razoável — mas não reuse ali uma senha importante de verdade.
+Não existe token no site. Cada pessoa entra com nome + senha conferidos no
+servidor (Apps Script) e recebe uma sessão própria (diretor: 7 dias; demais:
+30 dias). Senhas ficam com hash na aba Login. Tentativa errada repetida fica
+lenta, mas quem sabe a senha não fica travado por erro de terceiro. Trocar a
+senha derruba as sessões da pessoa. A planilha continua sendo o perímetro:
+não compartilhe `registro_parcerias` além do necessário.
 
 ### Corretores do Portal Parcerias
 
@@ -182,8 +183,7 @@ só não cai na lista de nenhum gerente específico.
 Por segurança, só uma parte dos campos chega ao Painel: nome, CRECI e status de
 validação, se atua como autônomo ou por imobiliária, WhatsApp, e-mail e data de
 cadastro. **CPF, CNPJ e a senha (hash) do corretor nunca saem da planilha de
-cadastros** — o endpoint do Web App é protegido só por um token simples (veja a seção
-de segurança acima), então é melhor manter esses dados sensíveis de fora dele. Se um
+cadastros** — o endpoint exige sessão válida, e mesmo assim é melhor manter esses dados sensíveis fora dele. Se um
 dia precisar do CPF dentro do Painel, dá pra adicionar, mas vale pensar bem antes.
 
 Se o ID dessa planilha de cadastros mudar (por exemplo, se o Portal passar a gravar em
@@ -273,7 +273,7 @@ continua dentro de `js/app.js`/`index.html` por enquanto.
 
 ## Versão 2 do Code.gs (24/11/2026) — segurança e registros
 
-- **Login no servidor:** o site não tem mais token nem recebe senhas. Cada pessoa entra com a própria senha e recebe uma sessão de 30 dias. Senhas guardadas embaralhadas (hash) na aba Login; as antigas são convertidas sozinhas no primeiro login. 5 erros = 15 min bloqueado. Trocar senha derruba as sessões da pessoa.
+- **Login no servidor:** o site não tem mais token nem recebe senhas. Cada pessoa entra com a própria senha e recebe uma sessão de 30 dias. Senhas guardadas embaralhadas (hash) na aba Login; as antigas são convertidas sozinhas no primeiro login. Erro repetido fica lento; senha certa não fica travada por terceiro. Sessão do diretor: 7 dias. Trocar senha derruba as sessões da pessoa.
 - **Permissões:** gerente só lê e mexe nos próprios registros e corretores; logins, senhas e metas só o Diretor.
 - **Status dos registros (colunas M–P da aba Registro):** visita/treino com data futura fica *Agendado* e só conta nos números depois que o gerente confirma *Aconteceu* (ou *Não aconteceu*). Proposta pode ser marcada *Perdida* com motivo (sai do valor em aberto) e reaberta. Unidade tem coluna própria.
 - **Editar/excluir:** o gerente edita e exclui os próprios registros em "Meu histórico"; o Diretor exclui qualquer um em "Últimos registros do time" e marca propostas na aba Propostas.
@@ -286,7 +286,7 @@ Passo a passo de instalação: `COMO-SUBIR.md`.
 ## v2.1 — acesso de Gerente de Produto (29/11/2026)
 - Novo tipo de acesso "Gerente de Produto (GP)", criado na aba Gerentes com os produtos dele.
 - O GP vê só visitas e treinos no stand dos produtos dele — sem observação do gerente, sem valores, sem propostas/vendas — e responde: aconteceu com o gerente / acompanhei junto / atendi sozinho / não aconteceu + observação opcional. Sem prazo.
-- A resposta do GP não muda nenhum número. Só a diretoria vê (etiqueta nos registros, card no Individual, alerta no Resumo). O gerente não vê.
+- "Não aconteceu" e "GP atendeu sozinho" não contam como trabalho do gerente nos números do diretor. Só a diretoria vê (etiqueta nos registros, card no Individual, alerta no Resumo). O gerente não vê.
 - Planilha Registro ganha as colunas Q (Validação GP), R (Obs GP), S (Validado por); aba Login usa a coluna E (produtos do GP). Criadas sozinhas.
 - Conserto: "Minha senha de Diretor" gravava no login errado.
 

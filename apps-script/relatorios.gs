@@ -50,6 +50,8 @@ function lerRegistros_() {
       status: String(r[12] || "").trim(),
       motivo: String(r[13] || "").trim(),
       unidade: String(r[14] || "").trim(),
+      gpValidacao: String(r[16] || "").trim(),
+      gerenteId: String(r[9] || "").trim(),
       atualiz: ultimaAtualizacao_(r[19])
     });
   }
@@ -85,6 +87,9 @@ function paraNumero_(v) {
 // mesma regra do Painel: visita/treino só conta quando REALIZADO (agendado e
 // cancelado ficam de fora); registro antigo sem status com data futura = agendado.
 function feito_(e) {
+  if (e.tipo === "Parceiros - Contato") return false;
+  if ((e.tipo.indexOf("Visitas") === 0 || e.tipo.indexOf("Treinamento") === 0) &&
+      (e.gpValidacao === "naoteve" || e.gpValidacao === "sozinho")) return false;
   if (e.tipo.indexOf("Venda") === 0) return true;
   if (e.status === "Agendado" || e.status === "Cancelado") return false;
   if (e.status === "Realizado") return true;
@@ -114,6 +119,24 @@ function agrupar_(lista, campo) {
   lista.forEach(function (e) { var k = e[campo] || "—"; (g[k] = g[k] || []).push(e); });
   return g;
 }
+function gerentesAtivos_() {
+  var sh = SpreadsheetApp.getActive().getSheetByName("Login");
+  if (!sh || sh.getLastRow() < 2) return [];
+  return sh.getRange(2, 1, sh.getLastRow() - 1, 4).getValues()
+    .filter(function (r) { return r[0] && String(r[3]) === "gerente"; })
+    .map(function (r) { return String(r[1] || r[0]).trim(); }).sort();
+}
+var FERIADOS_FIXOS = { "01-01": 1, "04-21": 1, "05-01": 1, "09-07": 1, "10-12": 1, "11-02": 1, "11-15": 1, "11-20": 1, "12-25": 1 };
+function ehFeriado_(d) {
+  var chave = Utilities.formatDate(d, FUSO, "MM-dd");
+  if (FERIADOS_FIXOS[chave]) return true;
+  // móveis principais por ano (Carnaval seg/ter, Sexta Santa, Corpus Christi)
+  var moveis = {
+    "2026-02-16": 1, "2026-02-17": 1, "2026-04-03": 1, "2026-06-04": 1,
+    "2027-02-08": 1, "2027-02-09": 1, "2027-03-26": 1, "2027-05-27": 1
+  };
+  return !!moveis[Utilities.formatDate(d, FUSO, "yyyy-MM-dd")];
+}
 function semanaPassada_() {
   var hoje = new Date(); hoje = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate());
   var dow = hoje.getDay(); // 0 = domingo
@@ -137,11 +160,16 @@ function dm_(d) { return Utilities.formatDate(d, FUSO, "dd/MM"); }
 function delta_(a, b) {
   if (!b && !a) return "";
   if (!b) return ' <span style="color:#176b43">(novo)</span>';
+  if (Math.abs(b) < 5) {
+    var dif = a - b;
+    if (!dif) return ' <span style="color:#6f6659">(estável)</span>';
+    return ' <span style="color:' + (dif > 0 ? "#176b43" : "#a8402c") + '">(' + (dif > 0 ? "▲ +" : "▼ ") + dif + ")</span>";
+  }
   var p = Math.round((a - b) / b * 100);
   if (p === 0) return ' <span style="color:#6f6659">(estável)</span>';
   return ' <span style="color:' + (p > 0 ? "#176b43" : "#a8402c") + '">(' + (p > 0 ? "▲" : "▼") + " " + Math.abs(p) + "%)</span>";
 }
-function esc_(t) { return String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+function esc_(t) { return String(t == null ? "" : t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;"); }
 function tabela_(cab, linhas) {
   var th = cab.map(function (c, i) { return '<th style="text-align:' + (i ? "right" : "left") + ';padding:6px 8px;border-bottom:2px solid #e2d9cc;font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#86622f">' + c + "</th>"; }).join("");
   var tr = linhas.map(function (l) {
@@ -184,19 +212,19 @@ function montarSemanal_() {
     " · " + t.propostas + " propostas" + delta_(t.propostas, ta.propostas) + "</p>";
 
   var porG = agrupar_(sem, "gerente");
-  var gerentes = Object.keys(agrupar_(todos, "gerente")).sort();
+  var gerentes = gerentesAtivos_();
   var metaG = metaVgv_();
   var hj = new Date(), iniMes = new Date(hj.getFullYear(), hj.getMonth(), 1), fimMes = new Date(hj.getFullYear(), hj.getMonth() + 1, 0);
   var noMes = agrupar_(noPeriodo_(todos, iniMes, fimMes), "gerente");
   corpo += h3_("Meta de VGV do mês (" + brl_(metaG) + " por gerente)") + tabela_(["Gerente", "Vendido no mês", "% da meta"],
-    gerentes.map(function (g) { var v = totais_(noMes[g] || [], todos).vgv; return [g, v ? brl_(v) : "—", Math.round(v / metaG * 100) + "%"]; }));
+    gerentes.map(function (g) { var v = totais_(noMes[g] || [], todos).vgv; return [esc_(g), v ? brl_(v) : "—", Math.round(v / metaG * 100) + "%"]; }));
   corpo += h3_("Por gerente") + tabela_(["Gerente", "Visitas", "Treinos", "Propostas", "Vendas", "VGV"],
-    gerentes.map(function (g) { var x = totais_(porG[g] || [], todos); return [g, x.visitas, x.treinos, x.propostas, x.vendas, x.vgv ? brl_(x.vgv) : "—"]; }));
+    gerentes.map(function (g) { var x = totais_(porG[g] || [], todos); return [esc_(g), x.visitas, x.treinos, x.propostas, x.vendas, x.vgv ? brl_(x.vgv) : "—"]; }));
 
-  var porP = agrupar_(sem, "estoque");
+  var porP = agrupar_(sem.filter(function (e) { return e.tipo !== "Parceiros - Contato"; }), "estoque");
   corpo += h3_("Por produto") + tabela_(["Produto", "Visitas", "Treinos", "Propostas", "Vendas", "VGV"],
     Object.keys(porP).sort(function (a, b) { return porP[b].length - porP[a].length; })
-      .map(function (k) { var x = totais_(porP[k], todos); return [k, x.visitas, x.treinos, x.propostas, x.vendas, x.vgv ? brl_(x.vgv) : "—"]; }));
+      .map(function (k) { var x = totais_(porP[k], todos); return [esc_(k), x.visitas, x.treinos, x.propostas, x.vendas, x.vgv ? brl_(x.vgv) : "—"]; }));
 
   // propostas em aberto (todas, não só da semana), mais antigas primeiro
   var conv = {};
@@ -213,15 +241,15 @@ function montarSemanal_() {
         var semAt = Math.max(0, Math.round((hoje - (u ? u.data : e.data)) / 864e5));
         if (semAt >= 7) paradas++;
         var trat = u ? esc_(u.texto) + " (" + dm_(u.data) + ")" : (e.obs ? esc_(e.obs) + " (obs. da proposta)" : "—");
-        return [dm_(e.data), e.gerente, e.estoque, esc_(e.unidade || "—"), esc_(e.parceiro || "—"), brl_(e.vgv), Math.max(0, Math.round((hoje - e.data) / 864e5)) + " dias",
+        return [dm_(e.data), esc_(e.gerente), esc_(e.estoque), esc_(e.unidade || "—"), esc_(e.parceiro || "—"), brl_(e.vgv), Math.max(0, Math.round((hoje - e.data) / 864e5)) + " dias",
           trat, semAt >= 7 ? '<b style="color:#a8402c">' + semAt + " dias</b>" : semAt + " dias"];
       }));
     if (paradas) corpo += '<p style="color:#a8402c">' + paradas + (paradas > 1 ? " propostas paradas" : " proposta parada") + " há 7 dias ou mais sem atualização.</p>";
   }
 
   // quem ficou parado na semana
-  var semReg = gerentes.filter(function (g) { return !(porG[g] || []).length; });
-  if (semReg.length) corpo += '<p style="color:#a8402c">Sem nenhum registro na semana: ' + semReg.join(", ") + ".</p>";
+  var semReg = gerentes.filter(function (g) { return !(porG[g] || []).some(feito_); });
+  if (semReg.length) corpo += '<p style="color:#a8402c">Sem nenhum registro na semana: ' + semReg.map(esc_).join(", ") + ".</p>";
 
   return { assunto: "Parcerias · semana de " + dm_(p.ini) + " a " + dm_(p.fim) + " · " + brl_(t.vgv) + " vendidos",
     html: moldura_("Resumo da semana · " + dm_(p.ini) + " a " + dm_(p.fim), corpo) };
@@ -239,21 +267,22 @@ function testarRelatorioSemanal() {
 
 function avisoDiario() {
   var hoje = new Date(); var dow = hoje.getDay();
-  if (dow === 0 || dow === 6) return; // só dia útil
+  if (dow === 0 || dow === 6 || ehFeriado_(hoje)) return; // só dia útil, sem feriado
   var hojeTxt = Utilities.formatDate(hoje, FUSO, "yyyy-MM-dd");
   var todos = lerRegistros_();
-  var gerentes = Object.keys(agrupar_(todos, "gerente")).sort();
+  var gerentes = gerentesAtivos_();
   // conta o que foi LANÇADO hoje (criadoEm), não a data da ação — quem deixou
   // a agenda marcada com antecedência também está registrando.
   var lancaramHoje = {};
   todos.forEach(function (e) {
-    var c = e.criadoEm ? Utilities.formatDate(new Date(e.criadoEm), FUSO, "yyyy-MM-dd") : "";
+    if (e.tipo === "Parceiros - Contato") return; // clique de contato não é registro do dia
+    var c = e.criadoEm ? Utilities.formatDate(new Date(String(e.criadoEm).split("#")[0]), FUSO, "yyyy-MM-dd") : "";
     if (c === hojeTxt) lancaramHoje[e.gerente] = (lancaramHoje[e.gerente] || 0) + 1;
   });
   var faltam = gerentes.filter(function (g) { return !lancaramHoje[g]; });
   if (!faltam.length) return;
-  var corpo = "<p>Não registraram nada no painel hoje: <strong>" + faltam.join(", ") + "</strong>.</p>" +
-    "<p>Lançaram hoje: " + (Object.keys(lancaramHoje).map(function (g) { return g + " (" + lancaramHoje[g] + ")"; }).join(", ") || "ninguém") + ".</p>";
+  var corpo = "<p>Não registraram nada no painel hoje: <strong>" + faltam.map(esc_).join(", ") + "</strong>.</p>" +
+    "<p>Lançaram hoje: " + (Object.keys(lancaramHoje).map(function (g) { return esc_(g) + " (" + lancaramHoje[g] + ")"; }).join(", ") || "ninguém") + ".</p>";
   MailApp.sendEmail({ to: DESTINATARIOS.diario.join(","), subject: "Parcerias · " + faltam.length + " sem registro hoje", htmlBody: moldura_("Registros de hoje", corpo) });
 }
 
@@ -267,13 +296,13 @@ function fechamentoMensal() {
   var nomeMes = Utilities.formatDate(p.ini, FUSO, "MM/yyyy");
   var corpo = '<div style="font-size:30px;font-weight:300">' + brl_(t.vgv) + '</div><div style="color:#6f6659;margin-bottom:10px">VGV vendido no mês · ' + t.vendas + " vendas</div>";
   var porG = agrupar_(mes, "gerente");
-  Object.keys(agrupar_(todos, "gerente")).sort().forEach(function (g) {
+  gerentesAtivos_().forEach(function (g) {
     var lista = porG[g] || [];
     var x = totais_(lista, todos);
-    var conv = x.visitas ? Math.round(x.propostas / x.visitas * 100) + "%" : "—";
-    var porP = agrupar_(lista, "estoque");
-    var produtos = Object.keys(porP).sort(function (a, b) { return porP[b].length - porP[a].length; }).map(function (k) { return k + " (" + porP[k].length + ")"; }).join(" · ");
-    corpo += h3_(g) + tabela_(["Visitas", "Treinos", "Propostas", "Vendas", "VGV", "Visita→proposta"],
+    var conv = x.visitas >= 5 ? Math.round(x.propostas / x.visitas * 100) + "% (" + x.propostas + "/" + x.visitas + ")" : (x.visitas ? x.propostas + "/" + x.visitas : "—");
+    var porP = agrupar_(lista.filter(function (e) { return e.tipo !== "Parceiros - Contato"; }), "estoque");
+    var produtos = Object.keys(porP).sort(function (a, b) { return porP[b].length - porP[a].length; }).map(function (k) { return esc_(k) + " (" + porP[k].length + ")"; }).join(" · ");
+    corpo += h3_(esc_(g)) + tabela_(["Visitas", "Treinos", "Propostas", "Vendas", "VGV", "Visita→proposta"],
       [[x.visitas, x.treinos, x.propostas, x.vendas, x.vgv ? brl_(x.vgv) : "—", conv]]) +
       '<p style="font-size:12px;color:#6f6659;margin-top:-10px">Produtos: ' + (produtos || "nenhum registro") + "</p>";
   });

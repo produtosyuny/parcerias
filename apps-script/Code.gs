@@ -46,6 +46,15 @@ var CAB_GP = ["Validação GP", "Obs GP", "Validado por"];
 var COL_ATUALIZ = 20; // T = histórico de tratativas da proposta, uma linha por atualização: "aaaa-mm-dd hh:mm · Nome · texto"
 var CAB_ATUALIZ = "Atualizações da proposta";
 var VALIDACOES_GP = { ok: 1, acompanhou: 1, sozinho: 1, naoteve: 1 };
+var TIPOS_VALIDOS = {
+  "Visitas - Visita": 1, "Visitas - Retorno": 1,
+  "Treinamento - Em Stand": 1, "Treinamento - Em Imobiliária": 1,
+  "Treinamento - Plantão de estoque": 1, "Treinamento - Visita a imobiliária": 1,
+  "Treinamento - Apresentação de lançamento": 1,
+  "Venda - Proposta": 1, "Venda - Venda": 1, "Parceiros - Contato": 1
+};
+var STATUS_VALIDOS = { "Agendado": 1, "Realizado": 1, "Cancelado": 1, "Em negociação": 1, "Perdida": 1, "": 1 };
+var PRIMEIRA_VALIDOS = { "Primeira vez": 1, "Recorrente": 1, "": 1 };
 
 var SESSAO_DIAS = 30;
 var MAX_ERROS = 5;
@@ -136,7 +145,8 @@ function derrubarSessoes_(id) { props_().setProperty("v_" + id, String(versaoLog
 
 function criarSessao_(u) {
   var token = Utilities.getUuid().replace(/-/g, "") + Utilities.getUuid().replace(/-/g, "");
-  var dado = { id: u.id, exp: Date.now() + SESSAO_DIAS * 864e5, v: versaoLogin_(u.id) };
+  var dias = u.papel === "diretor" ? 7 : SESSAO_DIAS;
+  var dado = { id: u.id, exp: Date.now() + dias * 864e5, v: versaoLogin_(u.id) };
   props_().setProperty("s_" + token, JSON.stringify(dado));
   return token;
 }
@@ -149,8 +159,9 @@ function exigirSessao_(token) {
   var u = acharLogin_(s.id);
   if (!u) { props_().deleteProperty("s_" + token); falha_("auth", "login removido"); }
   // renova a validade a cada uso (no máximo 1 gravação por dia)
-  if (s.exp - Date.now() < (SESSAO_DIAS - 1) * 864e5) {
-    s.exp = Date.now() + SESSAO_DIAS * 864e5;
+  var diasSessao = u.papel === "diretor" ? 7 : SESSAO_DIAS;
+  if (s.exp - Date.now() < (diasSessao - 1) * 864e5) {
+    s.exp = Date.now() + diasSessao * 864e5;
     props_().setProperty("s_" + token, JSON.stringify(s));
   }
   return u;
@@ -174,15 +185,18 @@ function login_(id, senha) {
   var cache = CacheService.getScriptCache();
   var chave = "erros_" + id;
   var erros = Number(cache.get(chave) || 0);
-  if (erros >= MAX_ERROS) falha_("bloqueado", "muitas tentativas");
   var lock = LockService.getScriptLock(); lock.waitLock(10000);
   try {
     var sh = ss_().getSheetByName(SHEET_LOGIN);
     var row = acharLinhaLogin_(sh, id);
     var linha = row === -1 ? null : sh.getRange(row, 1, 1, 4).getValues()[0];
     if (!linha || !senhaConfere_(linha[2], senha)) {
-      cache.put(chave, String(erros + 1), BLOQUEIO_SEG);
-      falha_("senha", "nome ou senha incorretos");
+      var novosErros = erros + 1;
+      cache.put(chave, String(novosErros), BLOQUEIO_SEG);
+      // Anti-DoS: quem sabe a senha nunca fica travado por erro de terceiro;
+      // tentativa errada após o limite fica lenta (lock + espera) e genérica.
+      if (novosErros >= MAX_ERROS) Utilities.sleep(2000);
+      falha_(novosErros >= MAX_ERROS ? "bloqueado" : "senha", "nome ou senha incorretos");
     }
     cache.remove(chave);
     if (String(linha[2]).indexOf("h1$") !== 0) sh.getRange(row, 3).setValue(novaSenhaGuardada_(senha)); // embaralha a senha antiga
@@ -194,7 +208,7 @@ function login_(id, senha) {
 function logout_(token) { props_().deleteProperty("s_" + token); return { ok: true }; }
 
 function setupDiretor_(senha) {
-  if (!senha) falha_("dados", "senha vazia");
+  if (!senha || String(senha).length < 8) falha_("dados", "senha precisa de pelo menos 8 caracteres");
   var temDiretor = listLogins_().some(function (l) { return l.papel === "diretor"; });
   if (temDiretor) falha_("proibido", "já existe Diretor");
   return setLogin_("diretor", { nome: "Diretor", senha: senha, papel: "diretor" });
@@ -231,6 +245,7 @@ function setLogin_(id, data) {
   var sh = ss_().getSheetByName(SHEET_LOGIN);
   var row = acharLinhaLogin_(sh, id);
   if (row === -1) row = Math.max(2, sh.getLastRow() + 1);
+  if (data.senha && String(data.senha).length < 8) falha_("dados", "senha precisa de pelo menos 8 caracteres");
   var senhaG = data.senha ? novaSenhaGuardada_(data.senha) : (row <= sh.getLastRow() ? sh.getRange(row, 3).getValue() : "");
   sh.getRange(row, 1, 1, 4).setValues([[id, data.nome, senhaG, data.papel || "gerente"]]);
   sh.getRange(row, 5).setValue(data.papel === "gp" ? produtosTexto_(data.produtos) : "");
@@ -244,6 +259,7 @@ function updateLogin_(id, patch) {
   var cur = sh.getRange(row, 1, 1, 4).getValues()[0];
   var nome = patch && patch.nome ? patch.nome : cur[1];
   var papel = patch && patch.papel ? patch.papel : cur[3];
+  if (patch && patch.senha && String(patch.senha).length < 8) falha_("dados", "senha precisa de pelo menos 8 caracteres");
   var senhaG = patch && patch.senha ? novaSenhaGuardada_(patch.senha) : cur[2];
   sh.getRange(row, 1, 1, 4).setValues([[id, nome, senhaG, papel]]);
   if (patch && patch.produtos !== undefined) sh.getRange(row, 5).setValue(produtosTexto_(patch.produtos));
@@ -289,19 +305,75 @@ function nomeDoLogin_(id) { var u = acharLogin_(id); return u ? u.nome : id; }
 function vgvCelula_(v) { return (v === undefined || v === null || v === "") ? "" : Number(v); }
 function dataCelula_(iso) { return iso ? new Date(iso + "T00:00:00") : ""; }
 
+function textoSeguro_(v, max) {
+  var t = String(v == null ? "" : v).slice(0, max || 1000);
+  // Neutraliza fórmula no Sheets/CSV: célula de texto nunca vira =,+,-,@.
+  if (/^[=+\-@\t\r]/.test(t)) t = "'" + t;
+  return t;
+}
+function validarData_(iso) {
+  iso = String(iso || "");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) falha_("dados", "data inválida");
+  var p = iso.split("-"), d = new Date(Date.UTC(+p[0], +p[1] - 1, +p[2]));
+  if (d.getUTCFullYear() !== +p[0] || d.getUTCMonth() !== +p[1] - 1 || d.getUTCDate() !== +p[2])
+    falha_("dados", "data inválida");
+  return iso;
+}
+function validarVgv_(tipo, v) {
+  if (tipo !== "Venda - Proposta" && tipo !== "Venda - Venda") return "";
+  var n = Number(v);
+  if (!isFinite(n) || n <= 0 || n > 1000000000) falha_("dados", "VGV inválido");
+  return Math.round(n * 100) / 100;
+}
+function validarEntrada_(entry, parcial) {
+  entry = entry || {};
+  if (!parcial || entry.tipo !== undefined) {
+    if (!TIPOS_VALIDOS[String(entry.tipo || "")]) falha_("dados", "tipo inválido");
+  }
+  if (!parcial || entry.data !== undefined) validarData_(entry.data);
+  if (entry.status !== undefined && !STATUS_VALIDOS[String(entry.status || "")]) falha_("dados", "status inválido");
+  if (entry.primeiraOuRecorrente !== undefined && !PRIMEIRA_VALIDOS[String(entry.primeiraOuRecorrente || "")])
+    falha_("dados", "primeira/recorrente inválido");
+  if (entry.vgv !== undefined && entry.vgv !== "") validarVgv_(entry.tipo || "Venda - Proposta", entry.vgv);
+  ["estoque", "parceiro", "observacao", "motivo", "unidade"].forEach(function (k) {
+    if (entry[k] !== undefined && String(entry[k]).length > 1000) falha_("dados", k + " muito longo");
+  });
+  return entry;
+}
+function idUnicoRegistro_(sh, gerenteId, idCliente) {
+  // ID do cliente vira chave de idempotência; se já existe para este gerente,
+  // devolve o existente (retry não duplica). Sem ID válido, servidor gera.
+  var id = String(idCliente || "").slice(0, 120);
+  if (!/^[0-9T:.\-Z#+A-Za-z_]+$/.test(id)) id = new Date().toISOString() + "#" + Utilities.getUuid();
+  return id;
+}
 function addEntry_(gerenteId, entry) {
   if (!gerenteId || !entry || !entry.tipo) falha_("dados", "registro incompleto");
+  validarEntrada_(entry, false);
   var lock = LockService.getScriptLock(); lock.waitLock(10000);
   try {
     var sh = abaRegistro_();
+    var id = idUnicoRegistro_(sh, gerenteId, entry.criadoEm);
+    var existente = acharLinhaRegistro_(sh, gerenteId, id);
+    if (existente !== -1) return { ok: true, id: id, duplicado: true };
+    if (entry.convertidaDeProposta) {
+      var linhaProp = acharLinhaRegistro_(sh, gerenteId, entry.convertidaDeProposta);
+      if (linhaProp === -1 || String(sh.getRange(linhaProp, 5).getValue()) !== "Venda - Proposta")
+        falha_("dados", "proposta vinculada não encontrada");
+    }
     var row = proximaLinhaVazia_(sh);
-    sh.getRange(row, 1, 1, REGISTRO_LAST_COL).setValues([[
-      dataCelula_(entry.data), nomeDoLogin_(gerenteId), pilarDoTipo_(entry.tipo), entry.estoque || "", entry.tipo || "",
-      entry.parceiro || "", entry.primeiraOuRecorrente || "", entry.observacao || "", vgvCelula_(entry.vgv),
-      gerenteId, entry.criadoEm || new Date().toISOString(), entry.convertidaDeProposta || "",
-      entry.status || "", entry.motivo || "", entry.unidade || "", ""
+    var rng = sh.getRange(row, 1, 1, REGISTRO_LAST_COL);
+    rng.setValues([[
+      dataCelula_(entry.data), textoSeguro_(nomeDoLogin_(gerenteId), 120), pilarDoTipo_(entry.tipo),
+      textoSeguro_(entry.estoque, 120), entry.tipo,
+      textoSeguro_(entry.parceiro, 200), entry.primeiraOuRecorrente || "", textoSeguro_(entry.observacao, 1000),
+      validarVgv_(entry.tipo, entry.vgv),
+      gerenteId, id, textoSeguro_(entry.convertidaDeProposta, 120),
+      entry.status || "", textoSeguro_(entry.motivo, 200), textoSeguro_(entry.unidade, 60), ""
     ]]);
-    return { ok: true };
+    // unidade "0101" continua texto, não vira 101
+    sh.getRange(row, 15).setNumberFormat("@");
+    return { ok: true, id: id };
   } finally { lock.releaseLock(); }
 }
 
@@ -310,10 +382,12 @@ function acharLinhaRegistro_(sh, gerenteId, criadoEm) {
   var last = sh.getLastRow();
   if (last < 2) return -1;
   var jk = sh.getRange(2, 10, last - 1, 2).getValues();
+  var achadas = [];
   for (var i = 0; i < jk.length; i++) {
-    if (String(jk[i][1]) === String(criadoEm) && (!gerenteId || String(jk[i][0]) === String(gerenteId))) return i + 2;
+    if (String(jk[i][1]) === String(criadoEm) && (!gerenteId || String(jk[i][0]) === String(gerenteId))) achadas.push(i + 2);
   }
-  return -1;
+  if (achadas.length > 1) falha_("dados", "ID duplicado antigo: corrija a planilha antes de editar este registro");
+  return achadas.length ? achadas[0] : -1;
 }
 
 var CAMPOS_EDITAVEIS = {
@@ -324,14 +398,21 @@ function updateEntry_(gerenteId, criadoEm, patch, u) {
   var lock = LockService.getScriptLock(); lock.waitLock(10000);
   try {
     var sh = abaRegistro_();
+    validarEntrada_(patch || {}, true);
     var row = acharLinhaRegistro_(sh, gerenteId, criadoEm);
     if (row === -1) falha_("dados", "registro não encontrado");
+    if (patch && patch.convertidaDeProposta) {
+      var lp = acharLinhaRegistro_(sh, gerenteId, patch.convertidaDeProposta);
+      if (lp === -1 || String(sh.getRange(lp, 5).getValue()) !== "Venda - Proposta")
+        falha_("dados", "proposta vinculada não encontrada");
+    }
     Object.keys(patch || {}).forEach(function (k) {
       var col = CAMPOS_EDITAVEIS[k];
       if (!col) return;
       var v = patch[k];
-      if (k === "data") v = dataCelula_(v);
-      else if (k === "vgv") v = vgvCelula_(v);
+      if (k === "data") v = dataCelula_(validarData_(v));
+      else if (k === "vgv") v = (v === "" || v == null) ? "" : validarVgv_("Venda - Proposta", v);
+      else if (typeof v === "string") v = textoSeguro_(v, k === "observacao" ? 1000 : 200);
       sh.getRange(row, col).setValue(v === undefined || v === null ? "" : v);
       if (k === "tipo") sh.getRange(row, 3).setValue(pilarDoTipo_(v));
     });
@@ -403,7 +484,7 @@ function atualizarProposta_(gerenteId, criadoEm, texto, u) {
     if (row === -1) falha_("dados", "registro não encontrado");
     if (String(sh.getRange(row, 5).getValue()) !== "Venda - Proposta") falha_("dados", "só proposta tem atualização");
     var tz = ss_().getSpreadsheetTimeZone();
-    var linha = Utilities.formatDate(new Date(), tz, "yyyy-MM-dd HH:mm") + " · " + u.nome + " · " + texto;
+    var linha = Utilities.formatDate(new Date(), tz, "yyyy-MM-dd HH:mm") + " · " + textoSeguro_(u.nome, 120) + " · " + texto;
     var cel = sh.getRange(row, COL_ATUALIZ), atual = String(cel.getValue() || "");
     cel.setValue(atual ? atual + "\n" + linha : linha);
     sh.getRange(row, 16).setValue(new Date().toISOString() + " · " + u.nome);
@@ -452,7 +533,7 @@ function validarGP_(u, gerenteId, criadoEm, valor, obs) {
     var linha = sh.getRange(row, 1, 1, 5).getValues()[0];
     var meus = (acharLogin_(u.id).produtos || []).map(normalizeNome_);
     if (meus.indexOf(normalizeNome_(linha[3])) === -1 || !gpVe_(String(linha[4]))) falha_("proibido", "fora dos produtos do GP");
-    sh.getRange(row, 17, 1, 3).setValues([[valor, String(obs || "").slice(0, 1000), valor || obs ? u.nome + " · " + new Date().toISOString() : ""]]);
+    sh.getRange(row, 17, 1, 3).setValues([[valor, textoSeguro_(obs, 1000), valor || obs ? u.nome + " · " + new Date().toISOString() : ""]]);
     return { ok: true };
   } finally { lock.releaseLock(); }
 }
@@ -493,7 +574,7 @@ function listCorretores_(gerenteId) {
       gerenteEscolhidoTexto: texto, gerenteId: match ? match.id : null, gerenteNome: match ? match.nome : null,
       ultimoAcesso: formatDataHora_(r[12], tz),
       numAcessos: (r[13] === "" || r[13] == null) ? null : Number(r[13]),
-      origem: String(r[15] || "") // coluna P: por qual link o corretor chegou ao Portal
+      origem: textoSeguro_(r[15], 120) // coluna P: por qual link o corretor chegou ao Portal
     });
   });
   out.reverse();

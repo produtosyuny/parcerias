@@ -44,12 +44,24 @@
     return json;
   }
 
+  function fetchComTimeout_(url, opts) {
+    opts = opts || {};
+    if (typeof AbortController === "undefined") return fetch(url, opts);
+    var c = new AbortController(), timer = setTimeout(function () { c.abort(); }, 15000);
+    opts.signal = c.signal;
+    return fetch(url, opts).then(function (r) { clearTimeout(timer); return r; },
+      function (e) { clearTimeout(timer); throw e; });
+  }
+  function avisarStatus_(ok) {
+    if (typeof global.PainelDB.onPollStatus === "function")
+      global.PainelDB.onPollStatus(ok ? { ok: true, em: Date.now() } : { erro: true, em: Date.now() });
+  }
   function apiGet(action, params) {
     var qs = "action=" + encodeURIComponent(action) + (SESS ? "&sess=" + encodeURIComponent(SESS) : "");
     Object.keys(params || {}).forEach(function (k) {
       qs += "&" + encodeURIComponent(k) + "=" + encodeURIComponent(params[k]);
     });
-    return fetch(WEB_APP_URL + "?" + qs).then(function (res) {
+    return fetchComTimeout_(WEB_APP_URL + "?" + qs).then(function (res) {
       if (!res.ok) throw new Error("HTTP " + res.status);
       return res.json();
     }).then(tratar);
@@ -57,7 +69,7 @@
 
   function apiPost(action, payload, semPoke) {
     var body = Object.assign({ action: action, sess: SESS }, payload || {});
-    return fetch(WEB_APP_URL, {
+    return fetchComTimeout_(WEB_APP_URL, {
       method: "POST",
       // text/plain evita o preflight CORS (OPTIONS), que o Apps Script não responde
       headers: { "Content-Type": "text/plain;charset=utf-8" },
@@ -74,30 +86,44 @@
   function makePoller(fetchFn, buildSnap, precisaSessao) {
     return {
       onSnapshot: function (cb, errCb) {
-        var stopped = false, hadFirstResult = false, emVoo = false;
+        var stopped = false, hadFirstResult = false, emVoo = false, ultimoHash = null, falhas = 0, timer = null, renderPendente = false;
+        function agendar() {
+          if (stopped) return;
+          clearTimeout(timer);
+          var espera = Math.min(POLL_MS * Math.pow(2, falhas), 120000);
+          timer = setTimeout(tick, espera);
+        }
         function tick() {
           if (stopped || emVoo) return;
-          if (precisaSessao && !SESS) return;
-          if (hadFirstResult && document.visibilityState === "hidden") return;
+          if (precisaSessao && !SESS) { agendar(); return; }
+          if (hadFirstResult && document.visibilityState === "hidden") { agendar(); return; }
           emVoo = true;
           fetchFn().then(function (value) {
-            emVoo = false;
+            emVoo = false; falhas = 0;
             if (stopped) return;
             hadFirstResult = true;
-            cb(buildSnap(value));
+            avisarStatus_(true);
+            var hash = null;
+            try { hash = JSON.stringify(value); } catch (e) {}
+            var comRascunho = typeof global.PainelDB.temRascunho === "function" && global.PainelDB.temRascunho();
+            if (hash === null || hash !== ultimoHash || (renderPendente && !comRascunho)) {
+              ultimoHash = hash; renderPendente = comRascunho; cb(buildSnap(value));
+            }
+            agendar();
           }).catch(function (err) {
-            emVoo = false;
+            emVoo = false; falhas++;
             if (stopped) return;
-            if (!hadFirstResult && errCb && (!err || err.code !== "auth")) errCb(err);
+            avisarStatus_(false);
+            if (falhas === 1 && errCb && (!err || err.code !== "auth")) errCb(err);
+            agendar();
           });
         }
-        var entry = { tick: tick };
+        var entry = { tick: function () { clearTimeout(timer); tick(); } };
         activePollers.push(entry);
-        var interval = setInterval(tick, POLL_MS);
         setTimeout(tick, 0);
         return function unsubscribe() {
           stopped = true;
-          clearInterval(interval);
+          clearTimeout(timer);
           var i = activePollers.indexOf(entry);
           if (i > -1) activePollers.splice(i, 1);
         };
@@ -136,6 +162,11 @@
       };
     }
 
+    if (path === "registros-todos") {
+      var pollerT = makePoller(function () { return apiGet("listEntries", {}); },
+        function (l) { return listaDocs(l, "r"); }, true);
+      return { onSnapshot: pollerT.onSnapshot };
+    }
     var m = path.match(/^registros\/(.+)\/entries$/);
     if (m) {
       var gerenteId = m[1];
