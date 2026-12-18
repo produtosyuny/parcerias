@@ -2076,6 +2076,14 @@
       $("g-pendentes").addEventListener("click", acaoRegistro_);
       $("g-agenda-lista").addEventListener("click", acaoRegistro_);
       $("g-propostas").addEventListener("click", acaoRegistro_);
+      $("g-semana").addEventListener("click", function(ev){
+        var b = ev.target.closest ? ev.target.closest("[data-sem-parc]") : null;
+        if (!b){ acaoRegistro_(ev); return; }
+        b.disabled = true;
+        registrarContatoParceiro_(b.getAttribute("data-nome"), b.getAttribute("data-sem-parc"))
+          .then(function(){ toast("Contato registrado. Carteira viva."); })
+          .catch(function(){ b.disabled = false; toast("Não foi possível registrar. Tente de novo."); });
+      });
     }
 
     if (unsubMyEntries){ try{ unsubMyEntries(); }catch(e){} }
@@ -2084,7 +2092,7 @@
       atualizarSugestoesParceiro_();
       if (rascunhoAberto_($("view-gerente"))){ renderMeAll(); return; } // tem gente digitando: redesenha depois
       renderPendentes_(); renderMeParceiros();
-      renderMinhaAgenda_();
+      renderMinhaAgenda_(); renderMinhaSemana_();
       renderMeAll();
       renderMeLog(myEntriesRaw);
       renderMinhasPropostas_();
@@ -3804,6 +3812,37 @@
   // ---------- Minha agenda (visão do gerente) ----------
   // o que ele deixou marcado de hoje até 14 dias, por dia; com Aconteceu /
   // Não aconteceu / Editar direto na linha.
+  // Minha semana (entrega 2): só orquestra funções existentes, sem regra nova.
+  function renderMinhaSemana_(){
+    if (!me || me.papel !== "gerente" || !$("sem-acomp")) return;
+    var hoje = hojeISO_();
+    var amanhaD = new Date(); amanhaD.setDate(amanhaD.getDate() + 1);
+    var amanha = amanhaD.getFullYear() + "-" + String(amanhaD.getMonth() + 1).padStart(2, "0") + "-" + String(amanhaD.getDate()).padStart(2, "0");
+    // (1) acompanhamentos atrasados e de hoje, atrasados primeiro
+    var acomp = myEntriesRaw.filter(function(e){
+      return propostaAberta_(e, myEntriesRaw) && ["atrasado", "hoje"].indexOf(estadoAcomp_(e).k) !== -1;
+    }).sort(function(a,b){ return estadoAcomp_(a).ordem - estadoAcomp_(b).ordem || String(a.dataAcomp).localeCompare(String(b.dataAcomp)) || vgvNum_(b) - vgvNum_(a); });
+    $("sem-acomp").innerHTML = acomp.length ? acomp.map(function(e){
+      return registroRowHTML(e, { gid: me.id, podeEditar: true, virouVenda: true });
+    }).join("") : '<p class="empty">Nenhum acompanhamento para hoje.</p>';
+    // (2) agenda de hoje e amanhã, mesmos itens da aba Minha agenda
+    var agenda = myEntriesRaw.filter(function(e){
+      return e.data && e.data >= hoje && e.data <= amanha && statusEfetivo_(e) !== "Cancelado";
+    }).sort(function(a,b){ return a.data.localeCompare(b.data) || (a.criadoEm || "").localeCompare(b.criadoEm || ""); });
+    $("sem-agenda").innerHTML = agenda.length ? agenda.map(function(e){
+      return registroRowHTML(e, { gid: me.id, podeEditar: true, sub: e.data === hoje ? "Hoje" : "Amanhã" });
+    }).join("") : '<p class="empty">Nada marcado para hoje e amanhã.</p>';
+    // (3) parceiros dormentes 15+ dias, mesmo registro de contato
+    var dorm = parceirosDormentesMeus_();
+    $("sem-parceiros").innerHTML = dorm.length ? dorm.map(function(r){
+      return '<div class="alert-row"><strong>' + renderEscaped(r.nome) + '</strong> · último contato ' + fmtDM(r.ultimo) +
+        ' <span class="idade alta">' + r.dias + 'd</span>' +
+        '<div class="acoes"><button type="button" class="lnk ok" data-sem-parc="liguei" data-nome="' + renderEscaped(r.nome) + '">Liguei</button>' +
+        '<button type="button" class="lnk" data-sem-parc="mensagem" data-nome="' + renderEscaped(r.nome) + '">Mensagem</button></div></div>';
+    }).join("") : '<p class="empty">Nenhum parceiro há mais de 15 dias sem contato.</p>';
+    // (4) ritmo: mesmos números de Meus números
+    $("sem-ritmo").innerHTML = metaBarraHTML(vgvDoMes_(myEntriesRaw), metaVgvGerente_(), "Meta de VGV do mês");
+  }
   function renderMinhaAgenda_(){
     var box = $("g-agenda-lista");
     if (!box || !me || me.papel !== "gerente") return;

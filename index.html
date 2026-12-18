@@ -19,7 +19,7 @@
 <!-- Satoshi (títulos) vem do CDN oficial da fonte, com DM Sans como alternativa
      automática caso o CDN não carregue — ver var(--titulo) em css/styles.css. -->
 <link rel="stylesheet" href="https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700&display=swap">
-<link rel="stylesheet" href="css/styles.css?v=20261218y">
+<link rel="stylesheet" href="css/styles.css?v=20261218z">
 </head>
 <body>
 
@@ -93,7 +93,8 @@
           <div class="side-name" id="g-side-name">—</div>
           <div class="side-role">Gerente</div>
         </div>
-        <button class="tab" data-tab="g-novo" aria-selected="true">Novo registro</button>
+        <button class="tab" data-tab="g-semana" aria-selected="true">Minha semana</button>
+        <button class="tab" data-tab="g-novo" aria-selected="false">Novo registro</button>
         <button class="tab" data-tab="g-agenda" aria-selected="false">Minha agenda</button>
         <button class="tab" data-tab="g-propostas" aria-selected="false" id="g-tab-propostas">Minhas propostas</button>
         <button class="tab" data-tab="g-numeros" aria-selected="false">Meus números</button>
@@ -102,7 +103,30 @@
         <button class="tab" data-tab="g-historico" aria-selected="false">Meu histórico</button>
       </div>
 
-      <section id="g-novo">
+      <section id="g-semana">
+        <div class="card">
+          <h2>Meus acompanhamentos</h2>
+          <div id="sem-acomp"></div>
+          <p class="hint"><a href="#g-propostas">Ver tudo em Minhas propostas</a></p>
+        </div>
+        <div class="card">
+          <h2>Minha agenda</h2>
+          <div id="sem-agenda"></div>
+          <p class="hint"><a href="#g-agenda">Ver tudo em Minha agenda</a></p>
+        </div>
+        <div class="card">
+          <h2>Meus parceiros</h2>
+          <div id="sem-parceiros"></div>
+          <p class="hint"><a href="#g-parceiros">Ver tudo em Meus parceiros</a></p>
+        </div>
+        <div class="card">
+          <h2>Meu ritmo</h2>
+          <div id="sem-ritmo"></div>
+          <p class="hint"><a href="#g-numeros">Ver tudo em Meus números</a></p>
+        </div>
+      </section>
+
+      <section id="g-novo" hidden>
         <div class="card card-alerta" id="g-pendentes" hidden></div>
         <div class="card">
           <h2 id="form-titulo">Registrar ação</h2>
@@ -728,9 +752,9 @@
 <!-- Antes era js/db-local.js (guardava tudo só no navegador). Agora o Painel
      fala com a planilha Google Sheets via Apps Script — veja o README. Se
      quiser voltar a testar sem a planilha, troque esta linha de volta para
-     <script src="js/db-local.js?v=20261218y"></script>. -->
-<script src="js/instalar.js?v=20261218y"></script>
-<script src="js/db-sheets.js?v=20261218y"></script>
-<script src="js/app.js?v=20261218y"></script>
+     <script src="js/db-local.js?v=20261218z"></script>. -->
+<script src="js/instalar.js?v=20261218z"></script>
+<script src="js/db-sheets.js?v=20261218z"></script>
+<script src="js/app.js?v=20261218z"></script>
 </body>
 </html>
