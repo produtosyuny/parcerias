@@ -492,14 +492,6 @@ body.com-janela{overflow:hidden}
 .janela-dica{margin:0 10px 0 0; display:inline}
 .st-ganha{background:var(--green-soft); color:var(--green)}
 
-/* propostas no celular: tabela cabe na tela, sem rolagem lateral */
-@media (max-width:640px){
-  #d-propostas .table-wrap{overflow-x:visible}
-  #d-propostas .prod-table{font-size:12.5px; table-layout:fixed; width:100%}
-  #d-propostas .prod-table th, #d-propostas .prod-table td{padding:8px 5px; white-space:normal; word-break:break-word; text-align:left}
-  #d-propostas .lista-table td.txt{min-width:0}
-  #d-propostas .prod-table th:nth-child(5), #d-propostas .prod-table td:nth-child(5){display:none}
-}
 
 /* microinterações (17/12): segurar pra confirmar, skeleton, progresso, acabamento */
 #scroll-progress{position:fixed;top:0;left:0;height:3px;width:0;background:var(--accent,#8a6d3b);z-index:2000;transition:width .08s linear}
@@ -544,9 +536,23 @@ input[type="search"]:focus,input.busca:focus{box-shadow:0 0 0 3px rgba(138,109,5
 .acao-arraste.mensagem{background:#128c4a}
 .aviso-arrastavel .fundo-arraste{padding:0;justify-content:flex-end;align-items:stretch}
 .acao-arraste{pointer-events:auto}
+
+/* Propostas: tabela no desktop, card por proposta no celular */
+.prop-cards{display:none}
+.copiar-texto{width:100%;box-sizing:border-box;font:inherit;font-size:13px;line-height:1.5;padding:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);resize:vertical}
 @media (max-width:640px){
-  #d-propostas .table-wrap{overflow-x:auto}
-  #d-propostas .prod-table{table-layout:auto;width:auto;min-width:640px}
-  #d-propostas .prod-table th,#d-propostas .prod-table td{word-break:normal;white-space:nowrap}
-  #d-propostas .prod-table td.txt{white-space:normal;min-width:220px}
+  #d-propostas .table-wrap{overflow-x:visible;max-width:100%}
+  #d-propostas .prod-table{display:none}
+  #d-propostas .prop-cards{display:grid;gap:10px;width:100%;max-width:100%}
+  #d-propostas .prop-card{width:100%;max-width:100%;border:1px solid var(--card-border);background:var(--bg);padding:12px;overflow-wrap:break-word;word-break:normal}
+  #d-propostas .prop-card-linha1{font-size:15px;line-height:1.4;color:var(--ink)}
+  #d-propostas .prop-card-linha2{margin-top:4px;font-size:13.5px;line-height:1.45;color:var(--ink-2);font-variant-numeric:tabular-nums}
+  #d-propostas .prop-card-parceiro{margin-top:8px;font-size:14px;line-height:1.45;color:var(--ink)}
+  #d-propostas .prop-card-tratativa{margin-top:10px;padding-top:10px;border-top:1px solid var(--line);font-size:13.5px;line-height:1.5;color:var(--ink-2)}
+  #d-propostas .prop-card-tratativa .tratativa{white-space:pre-wrap;overflow-wrap:break-word;word-break:normal}
+  #d-propostas .prop-card-acoes{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+  #d-propostas .prop-card-acoes > .btn{flex:1 1 120px;min-height:42px;white-space:normal}
+  #d-propostas .prop-card-acoes .perda-box{flex:1 1 100%;width:100%;margin-top:0}
+  #d-propostas .prop-card-acoes .perda-box select{flex:1 1 100%;width:100%;max-width:none;min-height:42px}
+  #d-propostas .prop-card-acoes .perda-box .btn{flex:1 1 100%;min-height:42px;white-space:normal}
 }

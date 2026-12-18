@@ -866,6 +866,90 @@
   }
   function plural_(n, um, varios){ return n + " " + (n === 1 ? um : varios); }
 
+  // Fonte única das tratativas ativas: Resumo e botão de copiar usam
+  // exatamente os mesmos dados e o mesmo bloco de texto.
+  function dadosTratativasAtivas_(){
+    var todos = todosRegistros_();
+    var convertidas = {};
+    todos.forEach(function(x){ if (x.e.tipo === "Venda - Venda" && x.e.convertidaDeProposta) convertidas[x.e.convertidaDeProposta] = x; });
+    var props = todos.filter(function(x){ return x.e.tipo === "Venda - Proposta"; });
+    var abertas = props.filter(function(x){ return !(x.e.criadoEm && convertidas[x.e.criadoEm]) && x.e.status !== "Perdida"; });
+    var fechadas = props.filter(function(x){ return x.e.criadoEm && convertidas[x.e.criadoEm]; });
+    var perdidas = props.filter(function(x){ return !(x.e.criadoEm && convertidas[x.e.criadoEm]) && x.e.status === "Perdida"; });
+    var hoje = hojeISO_();
+    abertas.forEach(function(x){ x.dias = Math.max(0, diasEntre_(x.e.data, hoje)); });
+    var pipeline = abertas.reduce(function(s, x){ return s + vgvNum_(x.e); }, 0);
+    var decididas = fechadas.length + perdidas.length;
+    var winRate = decididas ? fechadas.length / decididas : null;
+    var diasFechar = fechadas.map(function(x){ var v = convertidas[x.e.criadoEm].e; return Math.max(0, diasEntre_(x.e.data, v.data)); });
+    var ciclo = diasFechar.length ? Math.round(diasFechar.reduce(function(a,b){ return a + b; }, 0) / diasFechar.length) : null;
+    function probForecast(dias){
+      if (winRate == null) return 0;
+      if (!ciclo || dias <= ciclo) return winRate;
+      if (dias <= ciclo * 1.5) return winRate * 0.6;
+      return winRate * 0.3;
+    }
+    var forecast = winRate == null ? null : abertas.reduce(function(s, x){ return s + vgvNum_(x.e) * probForecast(x.dias); }, 0);
+    return { abertas: abertas, fechadas: fechadas, perdidas: perdidas, pipeline: pipeline,
+      decididas: decididas, forecast: forecast };
+  }
+  function textoTratativasAtivas_(dados){
+    var d = dados || dadosTratativasAtivas_();
+    if (!d.abertas.length) return "";
+    var linhas = ["*TRATATIVAS ATIVAS PARCERIAS*"];
+    var porGer = {};
+    d.abertas.forEach(function(x){ if (!porGer[x.who]) porGer[x.who] = []; porGer[x.who].push(x); });
+    Object.keys(porGer).sort().forEach(function(g){
+      linhas.push("");
+      linhas.push("*" + g.toUpperCase() + "*");
+      porGer[g].slice().sort(function(a,b){ return vgvNum_(b.e) - vgvNum_(a.e); }).forEach(function(x){
+        var un = unidadeDe_(x.e), u = ultimaTratativa_(x.e);
+        linhas.push((un ? un + " " : "") + (x.e.estoque || "") + " - *" + vgvNum_(x.e).toLocaleString("pt-BR") + "*");
+        if (u && u.texto){
+          var resumo = String(u.texto).replace(/\s+/g, " ").trim();
+          var corte = resumo.indexOf(". ");
+          if (corte > 40) resumo = resumo.slice(0, corte + 1);
+          if (resumo.length > 110) resumo = resumo.slice(0, 107).trim() + "…";
+          linhas.push(resumo);
+        }
+      });
+    });
+    linhas.push("");
+    linhas.push("*Pipeline total: " + d.pipeline.toLocaleString("pt-BR") + " (" + d.abertas.length + " tratativas)*");
+    return linhas.join("\n");
+  }
+  function linhaForecastTratativas_(dados){
+    var d = dados || dadosTratativasAtivas_();
+    var pipeline = "Pipeline " + fmtBRLCurto_(d.pipeline) + " (" + d.abertas.length + ")";
+    if (!d.decididas) return "forecast sem base ainda · " + pipeline + " · base: 0 decididas";
+    return "Forecast ponderado " + fmtBRLCurto_(d.forecast) + " · " + pipeline + " · base: " + d.decididas + " decididas";
+  }
+  function textoCopiarTratativasAtivas_(){
+    var dados = dadosTratativasAtivas_();
+    var bloco = textoTratativasAtivas_(dados) || "*TRATATIVAS ATIVAS PARCERIAS*\n\nNenhuma tratativa ativa.";
+    return linhaForecastTratativas_(dados) + "\n\n" + bloco;
+  }
+  function abrirTextoParaCopiar_(txt){
+    var fundo = abrirJanela_("Copiar tratativas ativas",
+      '<p class="hint">A cópia automática foi bloqueada. O texto já está selecionado: copie manualmente.</p>' +
+      '<textarea id="copiar-tratativas-texto" class="copiar-texto" readonly rows="16"></textarea>');
+    var area = fundo.querySelector("#copiar-tratativas-texto");
+    area.value = txt;
+    area.focus();
+    area.select();
+    try { area.setSelectionRange(0, txt.length); } catch (e) {}
+  }
+  function copiarTratativasAtivas_(){
+    var txt = textoCopiarTratativasAtivas_();
+    if (navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(txt).then(function(){
+        toast("Tratativas ativas copiadas.");
+      }).catch(function(){ abrirTextoParaCopiar_(txt); });
+    } else {
+      abrirTextoParaCopiar_(txt);
+    }
+  }
+
   function buildResumoText(r){
     var b = r.bounds;
     var linhas = [];
@@ -887,32 +971,10 @@
       linhas.push("*Para conversar*");
       r.alertas.forEach(function(a){ linhas.push(a.gerente + ": " + a.texto); });
     }
-    var convR = {};
-    todosRegistros_().forEach(function(x){ if (x.e.tipo === "Venda - Venda" && x.e.convertidaDeProposta) convR[x.e.convertidaDeProposta] = true; });
-    var abertasR = todosRegistros_().filter(function(x){ return x.e.tipo === "Venda - Proposta" && !(x.e.criadoEm && convR[x.e.criadoEm]) && x.e.status !== "Perdida"; });
-    if (abertasR.length){
-      var pipeR = abertasR.reduce(function(s2, x){ return s2 + vgvNum_(x.e); }, 0);
+    var tratativas = textoTratativasAtivas_();
+    if (tratativas){
       linhas.push("");
-      linhas.push("*TRATATIVAS ATIVAS PARCERIAS*");
-      var porGerR = {};
-      abertasR.forEach(function(x){ if (!porGerR[x.who]) porGerR[x.who] = []; porGerR[x.who].push(x); });
-      Object.keys(porGerR).sort().forEach(function(g){
-        linhas.push("");
-        linhas.push("*" + g.toUpperCase() + "*");
-        porGerR[g].sort(function(a,b){ return vgvNum_(b.e) - vgvNum_(a.e); }).forEach(function(x){
-          var un = unidadeDe_(x.e), u = ultimaTratativa_(x.e);
-          linhas.push((un ? un + " " : "") + (x.e.estoque || "") + " - *" + vgvNum_(x.e).toLocaleString("pt-BR") + "*");
-          if (u && u.texto){
-            var resumo = String(u.texto).replace(/\s+/g, " ").trim();
-            var corte = resumo.indexOf(". ");
-            if (corte > 40) resumo = resumo.slice(0, corte + 1);
-            if (resumo.length > 110) resumo = resumo.slice(0, 107).trim() + "…";
-            linhas.push(resumo);
-          }
-        });
-      });
-      linhas.push("");
-      linhas.push("*Pipeline total: " + pipeR.toLocaleString("pt-BR") + " (" + abertasR.length + " tratativas)*");
+      linhas.push(tratativas);
     }
     return linhas.join("\n");
   }
@@ -1289,7 +1351,8 @@
         return tr(r, (opts.rowCls ? opts.rowCls(r) : "") + (sub ? " com-sub" : "")) +
           (sub ? '<tr class="sub-linha"><td colspan="' + (cols.length + (opts.extraTd ? 1 : 0)) + '">' + sub + '</td></tr>' : '');
       }).join("") +
-      (opts.total ? tr(opts.total, "is-total") : "") + '</tbody></table>';
+      (opts.total ? tr(opts.total, "is-total") : "") + '</tbody></table>' +
+      (opts.mobileCards ? '<div class="prop-cards">' + lista.map(function(r){ return opts.mobileCards(r); }).join("") + '</div>' : '');
     if (!wrap.dataset.ordWired){
       wrap.dataset.ordWired = "1";
       wrap.addEventListener("click", function(ev){
@@ -2642,10 +2705,8 @@
 
   document.addEventListener("click", function(ev){
     var t = ev.target;
-    if (t.id === "pp-pipeline-copy" || t.id === "pp-forecast-export"){
-      var txt = window.__pipelineTexto || "";
-      if (!txt){ toast("Abra Propostas para gerar o pipeline."); return; }
-      if (navigator.clipboard) navigator.clipboard.writeText(txt).then(function(){ toast("Pipeline copiado."); });
+    if (t.closest && t.closest("#pp-pipeline-copy")){
+      copiarTratativasAtivas_();
       return;
     }
     var tile = t.closest ? t.closest("[data-gp-lista]") : null;
@@ -3074,7 +3135,10 @@
     var abertas = props.filter(function(x){ return !(x.e.criadoEm && convertidas[x.e.criadoEm]) && x.e.status !== "Perdida"; });
     var fechadas = props.filter(function(x){ return x.e.criadoEm && convertidas[x.e.criadoEm]; });
     var perdidas = props.filter(function(x){ return !(x.e.criadoEm && convertidas[x.e.criadoEm]) && x.e.status === "Perdida"; });
-    abertas.forEach(function(x){ x.dias = Math.max(0, diasEntre_(x.e.data, hoje)); });
+    props.forEach(function(x){
+      x.dias = Math.max(0, diasEntre_(x.e.data, hoje));
+      x.parada = diasSemAtualizar_(x.e);
+    });
     abertas.sort(function(a,b){ return b.dias - a.dias || vgvNum_(b.e) - vgvNum_(a.e); });
 
     var totalAberto = abertas.reduce(function(s, x){ return s + vgvNum_(x.e); }, 0);
@@ -3124,8 +3188,30 @@
       statTile(mediaFechar == null ? "—" : mediaFechar + " dias", "Proposta → venda (média)") +
       statTile(decididas ? Math.round(fechadas.length / decididas * 100) + "%" : "—", "Ganhas entre as decididas (" + fechadas.length + " de " + decididas + ")");
 
-    function botaoProp(x, acao, txt){
-      return '<button type="button" class="lnk" data-acao="' + acao + '" data-gid="' + renderEscaped(x.gid) + '" data-id="' + renderEscaped(x.e.criadoEm || "") + '">' + txt + '</button>';
+    function botaoProp(x, acao, txt, cls){
+      return '<button type="button" class="' + (cls || "lnk") + '" data-acao="' + acao + '" data-gid="' + renderEscaped(x.gid) + '" data-id="' + renderEscaped(x.e.criadoEm || "") + '">' + txt + '</button>';
+    }
+    function cardProp(x, tipo){
+      var e = x.e, un = unidadeDe_(e), u = ultimaTratativa_(e), h = historicoTratativas_(e);
+      var acoes = "";
+      if (tipo === "aberta") acoes += botaoProp(x, "perdida", "Perdida", "btn secondary btn-sm");
+      if (tipo === "perdida") acoes += botaoProp(x, "reabrir", "Reabrir", "btn secondary btn-sm");
+      if ((e.atualizacoes || []).length) acoes += botaoProp(x, "historico", "histórico (" + h.length + ")", "btn secondary btn-sm");
+      var extra = "";
+      if (tipo === "fechada" && convertidas[e.criadoEm]){
+        var venda = convertidas[e.criadoEm].e;
+        extra = ' · virou venda ' + fmtDM(venda.data) + ' (' + Math.max(0, diasEntre_(e.data, venda.data)) + 'd)';
+      }
+      return '<article class="prop-card">' +
+        '<div class="prop-card-linha1"><strong>' + renderEscaped(x.who) + '</strong> · ' + renderEscaped(e.estoque || "—") + ' · ' + renderEscaped(un || "—") + '</div>' +
+        '<div class="prop-card-linha2"><strong>' + fmtBRLCurto_(vgvNum_(e)) + '</strong> · aberta há ' + x.dias + 'd · sem atualizar ' + x.parada + 'd' + extra + '</div>' +
+        '<div class="prop-card-parceiro">' + renderEscaped(e.parceiro || "—") + (e.motivo ? '<div class="sub-nomes">' + renderEscaped(e.motivo) + '</div>' : '') + '</div>' +
+        '<div class="prop-card-tratativa"><span class="sub-rotulo">Última tratativa</span>' +
+          (u && u.texto ? '<div class="tratativa">' + renderEscaped(u.texto) + '</div><div class="sub-nomes">' + (u.original ? 'obs. da proposta · ' : '') + fmtDM(u.dia) + '</div>'
+                        : '<div class="sub-nomes">sem observação</div>') +
+        '</div>' +
+        (acoes ? '<div class="prop-card-acoes">' + acoes + '</div>' : '') +
+      '</article>';
     }
     function linhaProp(x, extra){
       var e = x.e, un = unidadeDe_(e);
@@ -3153,6 +3239,7 @@
       return { data: x.e.data, dias: x.dias, gerente: x.who, produto: x.e.estoque || "—", unidade: unidadeDe_(x.e) || "—",
         parceiro: x.e.parceiro || "—", valor: vgvNum_(x.e), parada: diasSemAtualizar_(x.e), tratativa: u ? u.texto : "", _x: x };
     }), ppOrd, { extraTh: true, extraTd: function(r){ return botaoProp(r._x, "perdida", "Perdida"); }, rerender: renderPropostasTab,
+      mobileCards: function(r){ return cardProp(r._x, "aberta"); },
       subRow: function(r){ return '<span class="sub-rotulo">Última tratativa</span> ' + tratativaHTML_(r._x.e, { gid: r._x.gid, aberta: true }); } });
     if (!fechadas.length) $("pp-fechadas").innerHTML = '<p class="empty">Nenhuma proposta ligada a uma venda ainda.</p>';
     else tabelaOrdenavel_($("pp-fechadas"), [
@@ -3166,8 +3253,8 @@
     ], fechadas.map(function(x){
       var v = convertidas[x.e.criadoEm].e;
       return { data: x.e.data, venda: v.data, ciclo: Math.max(0, diasEntre_(x.e.data, v.data)), gerente: x.who,
-        produto: x.e.estoque || "—", unidade: unidadeDe_(x.e) || "—", parceiro: x.e.parceiro || "—", valor: vgvNum_(x.e) };
-    }), ppFechOrd, { rerender: renderPropostasTab });
+        produto: x.e.estoque || "—", unidade: unidadeDe_(x.e) || "—", parceiro: x.e.parceiro || "—", valor: vgvNum_(x.e), _x: x };
+    }), ppFechOrd, { rerender: renderPropostasTab, mobileCards: function(r){ return cardProp(r._x, "fechada"); } });
     var porMotivo = {};
     perdidas.forEach(function(x){ var m = x.e.motivo || "Sem motivo informado"; if (!porMotivo[m]) porMotivo[m] = { n: 0, vgv: 0 }; porMotivo[m].n++; porMotivo[m].vgv += vgvNum_(x.e); });
     var motivosOrd = Object.keys(porMotivo).sort(function(a,b){ return porMotivo[b].vgv - porMotivo[a].vgv; });
@@ -3179,7 +3266,8 @@
         return '<div class="alert-row">Padrão: ' + porMotivo[m].n + ' perdas por "' + renderEscaped(m) + '" (' + fmtBRLCurto_(porMotivo[m].vgv) + '). Histórico para argumentar campanha.</div>';
       }).join("");
     $("pp-perdidas").innerHTML = perdidas.length
-      ? '<table class="prod-table lista-table">' + cab.replace("%s", "Perdida") + '<tbody>' + perdidas.map(function(x){ return linhaProp(x, "—"); }).join("") + '</tbody></table>'
+      ? '<table class="prod-table lista-table">' + cab.replace("%s", "Perdida") + '<tbody>' + perdidas.map(function(x){ return linhaProp(x, "—"); }).join("") + '</tbody></table>' +
+        '<div class="prop-cards">' + perdidas.map(function(x){ return cardProp(x, "perdida"); }).join("") + '</div>'
       : '<p class="empty">Nenhuma proposta marcada como perdida.</p>';
     marcarOverflow_($("pp-abertas")); marcarOverflow_($("pp-fechadas")); marcarOverflow_($("pp-perdidas"));
   }
