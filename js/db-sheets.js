@@ -21,7 +21,7 @@
   "use strict";
 
   var POLL_MS = 20000;
-  var CONNECT_TIMEOUT_MS = 9000;
+  var CONNECT_TIMEOUT_MS = 30000;
 
   var WEB_APP_URL = null;
   var SESS = null;
