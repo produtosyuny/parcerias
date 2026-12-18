@@ -45,6 +45,9 @@ var COLS_GP = 19; // Q = validação do GP · R = observação do GP · S = quem
 var CAB_GP = ["Validação GP", "Obs GP", "Validado por"];
 var COL_ATUALIZ = 20; // T = histórico de tratativas da proposta, uma linha por atualização: "aaaa-mm-dd hh:mm · Nome · texto"
 var CAB_ATUALIZ = "Atualizações da proposta";
+var COL_PROX = 21; // U = próxima ação da proposta
+var COL_ACOMP = 22; // V = data de acompanhamento (yyyy-mm-dd)
+var CAB_PROX = ["Próxima ação", "Data acompanhamento"];
 var VALIDACOES_GP = { ok: 1, acompanhou: 1, sozinho: 1, naoteve: 1 };
 var TIPOS_VALIDOS = {
   "Visitas - Visita": 1, "Visitas - Retorno": 1,
@@ -97,7 +100,7 @@ function doPost(e) {
     if (b.action === "addEntry") return addEntry_(podeVer_(u, b.gerenteId), b.entry);
     if (b.action === "updateEntry") return updateEntry_(podeVer_(u, b.gerenteId), b.id, b.patch, u);
     if (b.action === "deleteEntry") return deleteEntry_(podeVer_(u, b.gerenteId), b.id);
-    if (b.action === "atualizarProposta") return atualizarProposta_(podeVer_(u, b.gerenteId), b.id, b.texto, u);
+    if (b.action === "atualizarProposta") return atualizarProposta_(podeVer_(u, b.gerenteId), b.id, b.texto, u, b.proximaAcao, b.dataAcomp);
     exigirDiretor_(u);
     if (b.action === "setLogin") return setLogin_(b.id, b.data);
     if (b.action === "updateLogin") return updateLogin_(b.id, b.patch);
@@ -302,6 +305,8 @@ function abaRegistro_() {
   if (sh.getRange(1, 17, 1, 3).getValues()[0].join("") === "") sh.getRange(1, 17, 1, 3).setValues([CAB_GP]);
   if (sh.getMaxColumns() < COL_ATUALIZ) sh.insertColumnsAfter(sh.getMaxColumns(), COL_ATUALIZ - sh.getMaxColumns());
   if (sh.getRange(1, COL_ATUALIZ).getValue() === "") sh.getRange(1, COL_ATUALIZ).setValue(CAB_ATUALIZ);
+  if (sh.getMaxColumns() < COL_ACOMP) sh.insertColumnsAfter(sh.getMaxColumns(), COL_ACOMP - sh.getMaxColumns());
+  if (sh.getRange(1, COL_PROX, 1, 2).getValues()[0].join("") === "") sh.getRange(1, COL_PROX, 1, 2).setValues([CAB_PROX]);
   return sh;
 }
 function proximaLinhaVazia_(sh) {
@@ -359,7 +364,7 @@ function validarEntrada_(entry, parcial) {
   if (entry.primeiraOuRecorrente !== undefined && !PRIMEIRA_VALIDOS[String(entry.primeiraOuRecorrente || "")])
     falha_("dados", "primeira/recorrente inválido");
   if (entry.vgv !== undefined && entry.vgv !== "") validarVgv_(entry.tipo || "Venda - Proposta", entry.vgv);
-  ["estoque", "parceiro", "observacao", "motivo", "unidade"].forEach(function (k) {
+  ["estoque", "parceiro", "observacao", "motivo", "unidade", "proximaAcao"].forEach(function (k) {
     if (entry[k] !== undefined && String(entry[k]).length > 1000) falha_("dados", k + " muito longo");
   });
   return entry;
@@ -412,6 +417,17 @@ function validarVinculoProposta_(sh, gerenteId, tipoRegistro, propostaId, linhaP
   if (st === "Perdida" || st === "Cancelado") falha_("dados", "proposta vinculada não está aberta");
   garantirPropostaLivre_(sh, gerenteId, propostaId, linhaPropria);
 }
+// Próxima ação + data de acompanhamento (produto, 18/12): proposta em
+// negociação exige os dois; data não pode ser passada. Mudar só a data não
+// grava na coluna T nem zera os 7 dias (ver atualizarProposta_).
+function validarProximaAcao_(proximaAcao, dataAcomp) {
+  var txt = String(proximaAcao || "").replace(/\s+/g, " ").trim();
+  if (txt.length < 3 || txt.length > 120) falha_("dados", "informe a próxima ação (até 120 caracteres)");
+  validarData_(dataAcomp);
+  var hoje = Utilities.formatDate(new Date(), ss_().getSpreadsheetTimeZone(), "yyyy-MM-dd");
+  if (String(dataAcomp) < hoje) falha_("dados", "data de acompanhamento não pode ser passada");
+  return { proximaAcao: txt, dataAcomp: String(dataAcomp) };
+}
 function addEntry_(gerenteId, entry) {
   if (!gerenteId || !entry || !entry.tipo) falha_("dados", "registro incompleto");
   validarEntrada_(entry, false);
@@ -422,6 +438,8 @@ function addEntry_(gerenteId, entry) {
     var existente = acharLinhaRegistro_(sh, gerenteId, id);
     if (existente !== -1) return { ok: true, id: id, duplicado: true };
     if (entry.convertidaDeProposta) validarVinculoProposta_(sh, gerenteId, entry.tipo, entry.convertidaDeProposta, -1);
+    var prox = null;
+    if (entry.tipo === "Venda - Proposta" && entry.status !== "Perdida") prox = validarProximaAcao_(entry.proximaAcao, entry.dataAcomp);
     var row = proximaLinhaVazia_(sh);
     var rng = sh.getRange(row, 1, 1, REGISTRO_LAST_COL);
     rng.setValues([[
@@ -434,6 +452,7 @@ function addEntry_(gerenteId, entry) {
     ]]);
     // unidade "0101" continua texto, não vira 101
     sh.getRange(row, 15).setNumberFormat("@");
+    if (prox) sh.getRange(row, COL_PROX, 1, 2).setValues([[textoSeguro_(prox.proximaAcao, 120), prox.dataAcomp]]);
     return { ok: true, id: id };
   } finally { lock.releaseLock(); }
 }
@@ -453,7 +472,7 @@ function acharLinhaRegistro_(sh, gerenteId, criadoEm) {
 
 var CAMPOS_EDITAVEIS = {
   data: 1, estoque: 4, tipo: 5, parceiro: 6, primeiraOuRecorrente: 7, observacao: 8, vgv: 9,
-  convertidaDeProposta: 12, status: 13, motivo: 14, unidade: 15
+  convertidaDeProposta: 12, status: 13, motivo: 14, unidade: 15, proximaAcao: 21, dataAcomp: 22
 };
 function updateEntry_(gerenteId, criadoEm, patch, u) {
   var lock = LockService.getScriptLock(); lock.waitLock(10000);
@@ -468,6 +487,17 @@ function updateEntry_(gerenteId, criadoEm, patch, u) {
       validarStatusTipo_(patch.tipo !== undefined ? patch.tipo : tipoAtual,
         patch.status !== undefined ? patch.status : statusAtual);
     }
+    if (patch && (patch.proximaAcao !== undefined || patch.dataAcomp !== undefined)) {
+      var tipoEf = patch.tipo !== undefined ? patch.tipo : String(sh.getRange(row, 5).getValue() || "");
+      var statusEf = patch.status !== undefined ? patch.status : String(sh.getRange(row, 13).getValue() || "");
+      if (tipoEf === "Venda - Proposta" && statusEf !== "Perdida") {
+        var proxEf = validarProximaAcao_(
+          patch.proximaAcao !== undefined ? patch.proximaAcao : sh.getRange(row, COL_PROX).getValue(),
+          patch.dataAcomp !== undefined ? patch.dataAcomp : dataISO_(sh.getRange(row, COL_ACOMP).getValue(), ss_().getSpreadsheetTimeZone()));
+        patch.proximaAcao = proxEf.proximaAcao; patch.dataAcomp = proxEf.dataAcomp;
+      } else { patch.proximaAcao = ""; patch.dataAcomp = ""; }
+    }
+    if (patch && patch.status === "Perdida") { patch.proximaAcao = ""; patch.dataAcomp = ""; }
     if (patch && patch.convertidaDeProposta) {
       var tipoEfetivo = patch.tipo !== undefined ? patch.tipo : String(sh.getRange(row, 5).getValue() || "");
       validarVinculoProposta_(sh, gerenteId, tipoEfetivo, patch.convertidaDeProposta, row);
@@ -505,7 +535,7 @@ function listEntries_(gerenteId, comGP) {
   var sh = abaRegistro_();
   var last = sh.getLastRow();
   if (last < 2) return [];
-  var rows = sh.getRange(2, 1, last - 1, COL_ATUALIZ).getValues();
+  var rows = sh.getRange(2, 1, last - 1, COL_ACOMP).getValues();
   var tz = ss_().getSpreadsheetTimeZone();
   var out = [];
   rows.forEach(function (r) {
@@ -524,6 +554,8 @@ function listEntries_(gerenteId, comGP) {
     if (r[13]) e.motivo = String(r[13]);
     if (r[14]) e.unidade = String(r[14]);
     if (r[19]) e.atualizacoes = lerAtualizacoes_(r[19]);
+    if (r[20]) e.proximaAcao = String(r[20]);
+    if (r[21]) e.dataAcomp = dataISO_(r[21], tz);
     if (comGP && r[16]) { e.gpValidacao = String(r[16]); e.gpObs = String(r[17] || ""); e.gpQuem = String(r[18] || ""); }
     out.push(e);
   });
@@ -540,19 +572,26 @@ function lerAtualizacoes_(txt) {
   }).filter(function (x) { return x && x.texto; });
 }
 // acrescenta uma linha no histórico — nunca apaga as anteriores
-function atualizarProposta_(gerenteId, criadoEm, texto, u) {
+function atualizarProposta_(gerenteId, criadoEm, texto, u, proximaAcao, dataAcomp) {
   texto = String(texto || "").replace(/\s+/g, " ").trim().slice(0, 500);
-  if (texto.length < 3) falha_("dados", "escreva a atualização");
+  if (texto && texto.length < 3) falha_("dados", "escreva a atualização");
+  var prox = null; // validado dentro do lock, conforme o status da proposta
   var lock = LockService.getScriptLock(); lock.waitLock(10000);
   try {
     var sh = abaRegistro_();
     var row = acharLinhaRegistro_(sh, gerenteId, criadoEm);
     if (row === -1) falha_("dados", "registro não encontrado");
     if (String(sh.getRange(row, 5).getValue()) !== "Venda - Proposta") falha_("dados", "só proposta tem atualização");
+    if (String(sh.getRange(row, 13).getValue() || "") !== "Perdida") prox = validarProximaAcao_(proximaAcao, dataAcomp);
     var tz = ss_().getSpreadsheetTimeZone();
-    var linha = Utilities.formatDate(new Date(), tz, "yyyy-MM-dd HH:mm") + " · " + textoSeguro_(u.nome, 120) + " · " + texto;
-    var cel = sh.getRange(row, COL_ATUALIZ), atual = String(cel.getValue() || "");
-    cel.setValue(atual ? atual + "\n" + linha : linha);
+    // texto de atualização grava na coluna T (zera os 7 dias); mudar só
+    // próxima ação/data NÃO grava na T e não conta como atualização.
+    if (texto) {
+      var linha = Utilities.formatDate(new Date(), tz, "yyyy-MM-dd HH:mm") + " · " + textoSeguro_(u.nome, 120) + " · " + texto;
+      var cel = sh.getRange(row, COL_ATUALIZ), atual = String(cel.getValue() || "");
+      cel.setValue(atual ? atual + "\n" + linha : linha);
+    }
+    if (prox) sh.getRange(row, COL_PROX, 1, 2).setValues([[textoSeguro_(prox.proximaAcao, 120), prox.dataAcomp]]);
     sh.getRange(row, 16).setValue(new Date().toISOString() + " · " + u.nome);
     return { ok: true };
   } finally { lock.releaseLock(); }

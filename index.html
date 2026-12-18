@@ -19,7 +19,7 @@
 <!-- Satoshi (títulos) vem do CDN oficial da fonte, com DM Sans como alternativa
      automática caso o CDN não carregue — ver var(--titulo) em css/styles.css. -->
 <link rel="stylesheet" href="https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700&display=swap">
-<link rel="stylesheet" href="css/styles.css?v=20261218x">
+<link rel="stylesheet" href="css/styles.css?v=20261218y">
 </head>
 <body>
 
@@ -165,6 +165,13 @@
             <input id="f-parceiro" placeholder="Nome do corretor ou da imobiliária" list="f-parceiro-lista" autocomplete="off" required>
             <datalist id="f-parceiro-lista"></datalist>
             <p class="hint" style="margin-top:4px">Comece a digitar: aparecem os parceiros que você já registrou. Use sempre o mesmo nome para a mesma imobiliária.</p>
+
+            <div id="f-proxima-wrap" hidden>
+              <label for="f-proxima">Próxima ação</label>
+              <input id="f-proxima" maxlength="120" placeholder="Ex.: retornar após análise do crédito">
+              <label for="f-acomp">Data de acompanhamento</label>
+              <input type="date" id="f-acomp">
+            </div>
 
             <label for="f-obs">Observação (opcional)</label>
             <textarea id="f-obs" placeholder="Qualquer detalhe relevante"></textarea>
@@ -457,6 +464,7 @@
           <h2 id="r-destaques-title">Destaques — semana atual</h2>
           <p class="hint">Calculado automaticamente a partir dos registros do time no período — sem opinião, só números.</p>
           <div class="stat-grid" id="r-destaques"></div>
+          <div id="r-acompanhamento"></div>
           <div id="r-alertas" style="margin-top:12px"></div>
         </div>
 
@@ -715,9 +723,9 @@
 <!-- Antes era js/db-local.js (guardava tudo só no navegador). Agora o Painel
      fala com a planilha Google Sheets via Apps Script — veja o README. Se
      quiser voltar a testar sem a planilha, troque esta linha de volta para
-     <script src="js/db-local.js?v=20261218x"></script>. -->
-<script src="js/instalar.js?v=20261218x"></script>
-<script src="js/db-sheets.js?v=20261218x"></script>
-<script src="js/app.js?v=20261218x"></script>
+     <script src="js/db-local.js?v=20261218y"></script>. -->
+<script src="js/instalar.js?v=20261218y"></script>
+<script src="js/db-sheets.js?v=20261218y"></script>
+<script src="js/app.js?v=20261218y"></script>
 </body>
 </html>

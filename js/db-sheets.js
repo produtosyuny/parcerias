@@ -177,7 +177,7 @@
         add: function (entry) { return apiPost("addEntry", { gerenteId: gerenteId, entry: entry }).then(function () { return { id: "new" }; }); },
         update: function (criadoEm, patch) { return apiPost("updateEntry", { gerenteId: gerenteId, id: criadoEm, patch: patch }); },
         remove: function (criadoEm) { return apiPost("deleteEntry", { gerenteId: gerenteId, id: criadoEm }); },
-        atualizar: function (criadoEm, texto) { return apiPost("atualizarProposta", { gerenteId: gerenteId, id: criadoEm, texto: texto }); }
+        atualizar: function (criadoEm, texto, proximaAcao, dataAcomp) { return apiPost("atualizarProposta", { gerenteId: gerenteId, id: criadoEm, texto: texto, proximaAcao: proximaAcao, dataAcomp: dataAcomp }); }
       };
     }
 

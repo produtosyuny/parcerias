@@ -1074,6 +1074,21 @@
       destaqueTileHTML(r.campeaoTreino ? r.campeaoTreino.nome : null, "Mais treinamentos", r.campeaoTreino ? plural_(r.campeaoTreino.treinamentos, "treinamento", "treinamentos") : "", "Nenhum treinamento");
 
     renderGPValidacaoResumo_();
+    // Agenda de acompanhamento: 3 alertas clicáveis -> aba Propostas
+    var dadosAcomp = dadosTratativasAtivas_();
+    var semProx = dadosAcomp.abertas.filter(function(x){ return estadoAcomp_(x.e).k === "sem"; });
+    var atrasadas = dadosAcomp.abertas.filter(function(x){ return estadoAcomp_(x.e).k === "atrasado"; });
+    var hojeAcomp = dadosAcomp.abertas.filter(function(x){ return estadoAcomp_(x.e).k === "hoje"; });
+    var boxAcomp = $("r-acompanhamento");
+    if (boxAcomp){
+      function alertaAcomp(n, txt){
+        return '<a class="alert-row" href="#d-propostas" style="display:block;text-decoration:none;color:inherit"><strong>' + n + '</strong> · ' + txt + '</a>';
+      }
+      boxAcomp.innerHTML = '<h3 style="margin-top:4px">Agenda de acompanhamento</h3>' +
+        alertaAcomp(semProx.length, "proposta(s) sem próxima ação definida") +
+        alertaAcomp(atrasadas.length, "acompanhamento(s) atrasado(s)") +
+        alertaAcomp(hojeAcomp.length, "acompanhamento(s) para hoje");
+    }
     var boxAlertas = $("r-alertas");
     if (boxAlertas){
       boxAlertas.innerHTML = r.alertas.length
@@ -1966,6 +1981,7 @@
 
         // só faz sentido vincular numa Venda — uma Proposta não "converte" nada
         if ($("f-conversao-wrap")) $("f-conversao-wrap").hidden = !isVenda;
+        if ($("f-proxima-wrap")) $("f-proxima-wrap").hidden = !isProposta;
         if (isVenda) populateConversaoSelect_();
         else if ($("f-conversao")) $("f-conversao").value = "";
       });
@@ -1994,6 +2010,10 @@
           $("f-primeira").focus();
           return;
         }
+        var proximaRaw = $("f-proxima") ? $("f-proxima").value.trim() : "";
+        var acompRaw = $("f-acomp") ? $("f-acomp").value : "";
+        var editandoPerdida = editando && editando.status === "Perdida";
+        if (tipo === "Venda - Proposta" && !editandoPerdida && !validarProximaForm_(proximaRaw, acompRaw)) return;
         var parceiroRaw = $("f-parceiro").value.trim();
         if (ehNomeDeGerente_(parceiroRaw)){
           toast("No parceiro vai o corretor ou a imobiliária, não o nome do gerente.");
@@ -2024,6 +2044,7 @@
           var vgvVal = parseFloat(String(vgvRaw).replace(/[^0-9,.-]/g, "").replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", "."));
           entry.vgv = (isNaN(vgvVal) || vgvVal < 0) ? 0 : vgvVal;
         }
+        if (tipo === "Venda - Proposta" && entry.status !== "Perdida"){ entry.proximaAcao = proximaRaw; entry.dataAcomp = acompRaw; }
         if (tipo === "Venda - Venda" && $("f-conversao") && $("f-conversao").value){
           entry.convertidaDeProposta = $("f-conversao").value;
         }
@@ -2031,7 +2052,7 @@
         var salvar;
         if (editando){
           var patch = {};
-          ["data","tipo","estoque","primeiraOuRecorrente","parceiro","observacao","vgv","unidade","status","convertidaDeProposta"].forEach(function(k){
+          ["data","tipo","estoque","primeiraOuRecorrente","parceiro","observacao","vgv","unidade","status","convertidaDeProposta","proximaAcao","dataAcomp"].forEach(function(k){
             patch[k] = (entry[k] === undefined) ? "" : entry[k];
           });
           salvar = col.update(editando.criadoEm, patch);
@@ -2159,6 +2180,9 @@
     $("f-vgv-wrap").hidden = true; $("f-vgv").value = "";
     if ($("f-conversao-wrap")) $("f-conversao-wrap").hidden = true;
     if ($("f-conversao")) $("f-conversao").value = "";
+    if ($("f-proxima")) $("f-proxima").value = "";
+    if ($("f-acomp")) $("f-acomp").value = "";
+    if ($("f-proxima-wrap")) $("f-proxima-wrap").hidden = true;
     $("f-data").value = todayISO();
   }
   function sairDoModoEdicao_(){
@@ -2179,6 +2203,8 @@
     $("f-obs").value = e.observacao || "";
     if (typeof e.vgv === "number") $("f-vgv").value = e.vgv;
     if ($("f-unidade")) $("f-unidade").value = unidadeDe_(e);
+    if ($("f-proxima")) $("f-proxima").value = e.proximaAcao || "";
+    if ($("f-acomp")) $("f-acomp").value = e.dataAcomp || "";
     if (e.convertidaDeProposta && $("f-conversao")){
       var opt = document.createElement("option"); opt.value = e.convertidaDeProposta; opt.textContent = "Proposta já vinculada";
       $("f-conversao").appendChild(opt); $("f-conversao").value = e.convertidaDeProposta;
@@ -2221,15 +2247,20 @@
       var w = b.parentNode;
       if (w.querySelector(".atualiza-box")) return;
       var bx = document.createElement("div"); bx.className = "perda-box atualiza-box";
-      bx.innerHTML = '<textarea rows="2" placeholder="Em que pé está a negociação?"></textarea><button type="button" class="btn btn-sm atualiza-ok">Salvar atualização</button>';
+      bx.innerHTML = '<textarea rows="2" placeholder="Em que pé está a negociação? (opcional se só mudar a data)"></textarea>' +
+        '<input class="prox-acao" maxlength="120" placeholder="Próxima ação" value="' + renderEscaped((e && e.proximaAcao) || "") + '">' +
+        '<input type="date" class="prox-data" value="' + renderEscaped((e && e.dataAcomp) || "") + '">' +
+        '<button type="button" class="btn btn-sm atualiza-ok">Salvar atualização</button>';
       w.appendChild(bx);
       bx.querySelector("textarea").focus();
       bx.querySelector(".atualiza-ok").addEventListener("click", function(){
         var t = bx.querySelector("textarea").value.trim();
-        if (t.length < 3){ toast("Escreva a atualização."); return; }
+        if (t && t.length < 3){ toast("Escreva a atualização."); return; }
+        var prox = bx.querySelector(".prox-acao").value.trim(), acomp = bx.querySelector(".prox-data").value;
+        if (!validarProximaForm_(prox, acomp)) return;
         this.disabled = true; bx.classList.add("enviando");
         var btn = this;
-        col.atualizar(id, t).then(feito("Atualização salva.")).catch(function(){ btn.disabled = false; bx.classList.remove("enviando"); erro(); });
+        col.atualizar(id, t, prox, acomp).then(feito("Atualização salva.")).catch(function(){ btn.disabled = false; bx.classList.remove("enviando"); erro(); });
       });
       return;
     }
@@ -2313,6 +2344,28 @@
     if (!convertidas) return true;
     if (Array.isArray(convertidas)) return !convertidas.some(function(v){ return v.tipo === "Venda - Venda" && v.convertidaDeProposta === e.criadoEm; });
     return !convertidas[e.criadoEm];
+  }
+  // Próxima ação + acompanhamento (produto, 18/12): estado separado da
+  // regra "parada = 7 dias sem atualização", que continua igual.
+  function estadoAcomp_(e){
+    if (!e.proximaAcao || !e.dataAcomp) return { k: "sem", label: "Definir próxima ação", ordem: 2 };
+    var hoje = hojeISO_();
+    if (e.dataAcomp < hoje) return { k: "atrasado", label: "Acompanhamento atrasado · " + fmtDM(e.dataAcomp), ordem: 0 };
+    if (e.dataAcomp === hoje) return { k: "hoje", label: "Acompanhamento hoje", ordem: 1 };
+    return { k: "futuro", label: "Acompanhamento " + fmtDM(e.dataAcomp), ordem: 3 };
+  }
+  function proximaAcaoHTML_(e){
+    var st = estadoAcomp_(e);
+    var cls = st.k === "atrasado" ? "st st-parada" : (st.k === "hoje" ? "st st-agendado" : "st");
+    return '<div class="sub-nomes"><span class="' + cls + '">' + renderEscaped(st.label) + '</span>' +
+      (e.proximaAcao ? ' · Próxima ação: ' + renderEscaped(e.proximaAcao) : '') + '</div>';
+  }
+  function validarProximaForm_(proxima, dataAcomp){
+    if (!proxima || proxima.trim().length < 3){ toast("Informe a próxima ação da proposta."); return false; }
+    if (proxima.trim().length > 120){ toast("Próxima ação com no máximo 120 caracteres."); return false; }
+    if (!dataAcomp){ toast("Informe a data de acompanhamento."); return false; }
+    if (dataAcomp < hojeISO_()){ toast("Data de acompanhamento não pode ser passada."); return false; }
+    return true;
   }
   function historicoTratativas_(e){
     var h = [];
@@ -2451,6 +2504,8 @@
           '<div class="gp-linha">' + renderEscaped(e.parceiro || "—") + ' · <strong>sem atualizar há ' + diasSemAtualizar_(e) + ' dias</strong></div>' +
           (u ? '<div class="sub-nomes">Última: ' + renderEscaped(u.texto) + ' (' + fmtDM(u.dia) + ')</div>' : '') +
           '<textarea rows="2" placeholder="Em que pé está? (ex.: cliente aguardando aprovação do crédito)"></textarea>' +
+          '<input class="prox-acao" maxlength="120" placeholder="Próxima ação" value="' + renderEscaped(e.proximaAcao || "") + '">' +
+          '<input type="date" class="prox-data" value="' + renderEscaped(e.dataAcomp || "") + '">' +
           '<div class="parada-acoes">' +
             '<button type="button" class="btn btn-sm" data-par="segue">Segue em negociação</button>' +
             '<button type="button" class="btn secondary btn-sm" data-par="venda">Virou venda</button>' +
@@ -2476,8 +2531,10 @@
       function erro(){ b.disabled = false; toast("Não foi possível salvar. Tente de novo."); }
       if (acao === "segue"){
         if (texto.length < 3){ toast("Escreva em que pé está a negociação."); card.querySelector("textarea").focus(); return; }
+        var proxP = card.querySelector(".prox-acao").value.trim(), acompP = card.querySelector(".prox-data").value;
+        if (!validarProximaForm_(proxP, acompP)) return;
         b.disabled = true;
-        col.atualizar(id, texto).then(function(){ resolvido("Atualizado."); }).catch(erro);
+        col.atualizar(id, texto, proxP, acompP).then(function(){ resolvido("Atualizado."); }).catch(erro);
       } else if (acao === "venda"){
         fecharJanela_(); avisoPropostasFechado = true;
         if (e) prepararVendaDaProposta_(e, texto);
@@ -2508,7 +2565,7 @@
     todos.forEach(function(v){ if (v.tipo === "Venda - Venda" && v.convertidaDeProposta) vendaDe[v.convertidaDeProposta] = v; });
     var props = todos.filter(function(e){ return e.tipo === "Venda - Proposta"; });
     var abertas = props.filter(function(e){ return propostaAberta_(e, todos); })
-      .sort(function(a,b){ return diasSemAtualizar_(b) - diasSemAtualizar_(a) || vgvNum_(b) - vgvNum_(a); });
+      .sort(function(a,b){ return estadoAcomp_(a).ordem - estadoAcomp_(b).ordem || diasSemAtualizar_(b) - diasSemAtualizar_(a); });
     var ganhas = props.filter(function(e){ return e.criadoEm && vendaDe[e.criadoEm]; })
       .sort(function(a,b){ return (vendaDe[b.criadoEm].data || "").localeCompare(vendaDe[a.criadoEm].data || ""); });
     var perdidas = props.filter(function(e){ return !(e.criadoEm && vendaDe[e.criadoEm]) && e.status === "Perdida"; })
@@ -2578,6 +2635,7 @@
       (o.who ? '<span class="who">' + renderEscaped(o.who) + '</span> · ' : '') + label + ' ' + (e.tipo === "Venda - Proposta" && !propAberta && e.status !== "Perdida" && e.status !== "Cancelado" ? '<span class="st st-ganha">virou venda</span>' : statusTagHTML_(e)) + gpTagHTML_(e) +
       (o.sub ? '<div class="sub-nomes">' + o.sub + '</div>' : '') +
       (e.motivo ? '<div class="sub-nomes">Motivo: ' + renderEscaped(e.motivo) + '</div>' : '') +
+      (propAberta ? proximaAcaoHTML_(e) : '') +
       (e.tipo === "Venda - Proposta" ? '<div class="trat-linha">' + tratativaHTML_(e, { gid: o.gid, aberta: propAberta }) + '</div>' : '') +
       (e.gpObs && me && me.papel === "diretor" ? '<div class="sub-nomes gp-obs">GP: ' + renderEscaped(e.gpObs) + '</div>' : '') +
       (acoes.length ? '<div class="acoes">' + acoes.join("") + '</div>' : '') + '</div></div>';
@@ -3214,7 +3272,7 @@
       x.dias = Math.max(0, diasEntre_(x.e.data, hoje));
       x.parada = diasSemAtualizar_(x.e);
     });
-    abertas.sort(function(a,b){ return b.dias - a.dias || vgvNum_(b.e) - vgvNum_(a.e); });
+    abertas.sort(function(a,b){ return estadoAcomp_(a.e).ordem - estadoAcomp_(b.e).ordem || String(a.e.dataAcomp || "9999").localeCompare(String(b.e.dataAcomp || "9999")) || b.dias - a.dias; });
 
     var totalAberto = abertas.reduce(function(s, x){ return s + vgvNum_(x.e); }, 0);
     var idadeMedia = abertas.length ? Math.round(abertas.reduce(function(s, x){ return s + x.dias; }, 0) / abertas.length) : 0;
@@ -3269,6 +3327,7 @@
       return '<article class="prop-card">' +
         '<div class="prop-card-linha1"><strong>' + renderEscaped(x.who) + '</strong> · ' + renderEscaped(e.estoque || "—") + ' · ' + renderEscaped(un || "—") + '</div>' +
         '<div class="prop-card-linha2">' + linha2 + '</div>' +
+        (tipo === "aberta" ? proximaAcaoHTML_(e) : '') +
         '<div class="prop-card-parceiro">' + renderEscaped(e.parceiro || "—") + (e.motivo ? '<div class="sub-nomes">' + renderEscaped(e.motivo) + '</div>' : '') + '</div>' +
         '<div class="prop-card-tratativa"><span class="sub-rotulo">Última tratativa</span>' +
           (u && u.texto ? '<div class="tratativa">' + renderEscaped(u.texto) + '</div><div class="sub-nomes">' + (u.original ? 'obs. da proposta · ' : '') + fmtDM(u.dia) + '</div>'
@@ -3304,7 +3363,7 @@
         parceiro: x.e.parceiro || "—", valor: vgvNum_(x.e), parada: diasSemAtualizar_(x.e), tratativa: u ? u.texto : "", _x: x };
     }), ppOrd, { extraTh: true, extraTd: function(r){ return botaoProp(r._x, "perdida", "Perdida"); }, rerender: renderPropostasTab,
       mobileCards: function(r){ return cardProp(r._x, "aberta"); },
-      subRow: function(r){ return '<span class="sub-rotulo">Última tratativa</span> ' + tratativaHTML_(r._x.e, { gid: r._x.gid, aberta: true }); } });
+      subRow: function(r){ return proximaAcaoHTML_(r._x.e) + '<span class="sub-rotulo">Última tratativa</span> ' + tratativaHTML_(r._x.e, { gid: r._x.gid, aberta: true }); } });
     if (!fechadas.length) $("pp-fechadas").innerHTML = '<p class="empty">Nenhuma proposta ligada a uma venda ainda.</p>';
     else tabelaOrdenavel_($("pp-fechadas"), [
       { k: "data", label: "Data", html: function(x){ return fmtDM(x.data); } },

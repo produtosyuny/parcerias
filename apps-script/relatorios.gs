@@ -60,7 +60,9 @@ function lerRegistros_() {
       unidade: String(r[14] || "").trim(),
       gpValidacao: String(r[16] || "").trim(),
       gerenteId: String(r[9] || "").trim(),
-      atualiz: ultimaAtualizacao_(r[19])
+      atualiz: ultimaAtualizacao_(r[19]),
+      proximaAcao: String(r[20] || "").trim(),
+      dataAcomp: paraData_(r[21])
     });
   }
   return out;
@@ -259,6 +261,28 @@ function montarSemanal_() {
           trat, semAt >= 7 ? '<b style="color:#a8402c">' + semAt + " dias</b>" : semAt + " dias"];
       }));
     if (paradas) corpo += '<p style="color:#a8402c">' + paradas + (paradas > 1 ? " propostas paradas" : " proposta parada") + " há 7 dias ou mais sem atualização.</p>";
+  }
+
+  // AGENDA DE ACOMPANHAMENTO por gerente (próxima ação + data)
+  if (abertas.length) {
+    var hoje0 = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate());
+    var em7 = new Date(hoje0.getTime() + 7 * 864e5);
+    corpo += h3_("Agenda de acompanhamento");
+    gerentes.forEach(function (g) {
+      var minhas = abertas.filter(function (e) { return e.gerente === g; });
+      if (!minhas.length) return;
+      var atr = minhas.filter(function (e) { return e.proximaAcao && e.dataAcomp && e.dataAcomp < hoje0; });
+      var prox7 = minhas.filter(function (e) { return e.proximaAcao && e.dataAcomp && e.dataAcomp >= hoje0 && e.dataAcomp <= em7; });
+      var sem = minhas.filter(function (e) { return !e.proximaAcao || !e.dataAcomp; });
+      function linhaAcomp(e) {
+        return [esc_(e.estoque), esc_(e.unidade || "—"), esc_(e.parceiro || "—"), brl_(e.vgv),
+          e.proximaAcao ? esc_(e.proximaAcao) : "Definir próxima ação",
+          e.dataAcomp ? dm_(e.dataAcomp) : "—"];
+      }
+      corpo += '<p><strong>' + esc_(g) + '</strong> · ' + atr.length + ' atrasado(s) · ' + prox7.length + ' nos próximos 7 dias · ' + sem.length + ' sem próxima ação</p>';
+      var lista = atr.concat(prox7, sem);
+      if (lista.length) corpo += tabela_(["Produto", "Unid.", "Parceiro", "Valor", "Próxima ação", "Data"], lista.map(linhaAcomp));
+    });
   }
 
   // quem ficou parado na semana
