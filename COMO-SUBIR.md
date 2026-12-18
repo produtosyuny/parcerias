@@ -22,10 +22,10 @@ parte 1 e a parte 2 o painel fica alguns minutos fora do ar: é normal.
    nome: `relatorios`.
 9. Cole o arquivo **apps-script/relatorios.gs** e salve.
 10. No topo, escolha a função **testarRelatorioSemanal** e clique em
-    **Executar**. Autorize. Deve chegar um e-mail de teste no rlopes@yuny.com.br.
+    **Executar**. Autorize. Deve chegar um e-mail de teste no seu e-mail.
 11. Gostou? Escolha a função **instalarGatilhos** e clique em **Executar**.
     Pronto: segunda 8h (resumo), dias úteis 18h (quem não registrou) e dia 1º
-    (fechamento do mês) — tudo só para rlopes@yuny.com.br por enquanto.
+    (fechamento do mês) — tudo só para seu e-mail por enquanto.
 
 ## Parte 2 — Site do Painel (GitHub, repositório `parcerias`)
 

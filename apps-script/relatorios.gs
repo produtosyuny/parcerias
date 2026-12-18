@@ -18,11 +18,19 @@
  *   Não precisa reimplantar o App da Web: isto roda sozinho pelo relógio do Google.
  */
 
-var DESTINATARIOS = {
-  semanal: ["rlopes@yuny.com.br"],   // acrescente Meyer e Pedro aqui: ["rlopes@yuny.com.br", "meyer@...", "pedro@..."]
-  diario: ["rlopes@yuny.com.br"],    // aviso de quem não registrou — só pra você
-  mensal: ["rlopes@yuny.com.br"]
-};
+// E-mails mascarados no repo publico: destinatarios reais ficam nas
+// Propriedades do script (EMAIL_SEMANAL, EMAIL_DIARIO, EMAIL_MENSAL,
+// separados por virgula). Sem propriedade, cai para o dono do script.
+function destinatarios_() {
+  var p = PropertiesService.getScriptProperties();
+  var dono = Session.getEffectiveUser().getEmail();
+  function lista(chave) {
+    var v = p.getProperty(chave);
+    return v ? v.split(",").map(function(x){ return x.trim(); }).filter(Boolean) : [dono];
+  }
+  return { semanal: lista("EMAIL_SEMANAL"), diario: lista("EMAIL_DIARIO"), mensal: lista("EMAIL_MENSAL") };
+}
+var DESTINATARIOS = destinatarios_();
 var ABA_REGISTRO = "Registro";
 var LINK_PAINEL = "https://produtosyuny.github.io/parcerias/";
 var FUSO = "America/Sao_Paulo";
