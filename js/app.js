@@ -157,7 +157,7 @@
       if (!inWeek(e.data, bounds)) return;
       if (TIPOS_PILAR(e.tipo) !== "Treinamento") return;
       var st = statusEfetivo_(e);
-      if (st === "Cancelado" || e.gpValidacao === "naoteve" || e.gpValidacao === "sozinho") return;
+      if (st === "Cancelado") return;
       var alvo = st === "Agendado" ? w.ag : w;
       var lanc = !!LANCAMENTOS[e.estoque];
       if (e.tipo === "Treinamento - Plantão de estoque" || (e.tipo === "Treinamento - Em Stand" && !lanc)) alvo.plantao++;
@@ -275,11 +275,8 @@
   function contaComoFeito_(e){
     var st = statusEfetivo_(e);
     if (st === "Agendado" || st === "Cancelado") return false;
-    // Trabalho do gerente é presença: se o GP diz que não aconteceu ou que
-    // atendeu sozinho, não conta como visita/treino do gerente (diretor vê
-    // a validação; o gerente não recebe esse campo do servidor).
-    if ((TIPOS_PILAR(e.tipo) === "Visitas" || TIPOS_PILAR(e.tipo) === "Treinamento") &&
-        (e.gpValidacao === "naoteve" || e.gpValidacao === "sozinho")) return false;
+    // Decisao Rogerio 18/12: nao aconteceu / GP sozinho PERMANECE contando.
+    // Trabalho do gerente nao e so atender; rastreavel nos alertas, auditoria dele depois.
     return true;
   }
   function aConfirmar_(e){ return statusEfetivo_(e) === "Agendado" && e.data && e.data <= todayISO(); }
@@ -1337,175 +1334,7 @@
     });
   }
 
-  // ---------- "Exportar imagem" — funciona em qualquer aba aberta (gerente ou diretor) ----------
-  function slugArquivo_(s){
-    var r = String(s || "").toLowerCase()
-      .normalize("NFD").replace(/[̀-ͯ]/g, "")
-      .replace(/[^a-z0-9]+/g, "-").replace(/(^-+|-+$)/g, "");
-    return r || "painel";
-  }
-  // acha a <section> visível de dentro de quem estiver logado agora (gerente ou
-  // diretor) e o nome da aba selecionada — exporta sempre "o que está na tela",
-  // não um card fixo, porque o usuário pode estar em qualquer uma das abas.
-  function abaAtivaParaExportar_(){
-    var view = null;
-    if (!$("view-diretor").hidden) view = $("view-diretor");
-    else if (!$("view-gerente").hidden) view = $("view-gerente");
-    if (!view) return null;
-    var secoes = view.querySelectorAll(":scope > section");
-    var ativa = null;
-    secoes.forEach(function(sec){ if (!sec.hidden) ativa = sec; });
-    if (!ativa) return null;
-    var label = "painel";
-    var tabAtiva = view.querySelector('.tabs .tab[aria-selected="true"]');
-    if (tabAtiva && tabAtiva.textContent) label = tabAtiva.textContent.trim();
-    return { section: ativa, label: label };
-  }
-  var html2canvasPromise = null;
-  function carregarHtml2canvas_(){
-    if (typeof html2canvas === "function") return Promise.resolve(html2canvas);
-    if (!html2canvasPromise){
-      html2canvasPromise = new Promise(function(resolve, reject){
-        var sc = document.createElement("script");
-        sc.src = "https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js";
-        sc.crossOrigin = "anonymous";
-        sc.onload = function(){ resolve(window.html2canvas); };
-        sc.onerror = function(){ html2canvasPromise = null; reject(new Error("html2canvas")); };
-        document.head.appendChild(sc);
-      });
-    }
-    return html2canvasPromise;
-  }
-  function exportarAbaComoImagem(){
-    var btn = $("export-img-btn");
-    if (typeof html2canvas !== "function"){
-      btn.disabled = true; btn.textContent = "Carregando…";
-      carregarHtml2canvas_().then(function(){ btn.disabled = false; btn.textContent = "Exportar imagem"; exportarAbaComoImagem(); })
-        .catch(function(){ btn.disabled = false; btn.textContent = "Exportar imagem"; toast("Não foi possível carregar a ferramenta de exportação. Verifique sua conexão e tente de novo."); });
-      return;
-    }
-    var alvo = abaAtivaParaExportar_();
-    if (!alvo){ toast("Não foi possível identificar o que exportar."); return; }
-    var textoOriginal = btn.textContent;
-    btn.disabled = true; btn.textContent = "Gerando…";
-    var bg = getComputedStyle(document.body).backgroundColor || "#f7f4f0";
-    function restaurarBotao(){ btn.disabled = false; btn.textContent = textoOriginal; }
-    html2canvas(alvo.section, { backgroundColor: bg, scale: 2, useCORS: true }).then(function(canvas){
-      canvas.toBlob(function(blob){
-        if (!blob){ toast("Não foi possível gerar a imagem."); restaurarBotao(); return; }
-        var url = URL.createObjectURL(blob);
-        var a = document.createElement("a");
-        a.href = url;
-        a.download = "painel-parcerias-" + slugArquivo_(alvo.label) + "-" + todayISO() + ".png";
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        setTimeout(function(){ URL.revokeObjectURL(url); }, 4000);
-        restaurarBotao();
-      }, "image/png");
-    }).catch(function(){
-      toast("Não foi possível gerar a imagem. Tente de novo.");
-      restaurarBotao();
-    });
-  }
-
-  function exportarForecast_(){
-    var card = $("pp-forecast-card"), btn = $("pp-forecast-export");
-    if (!card){ toast("Não foi possível exportar agora."); return; }
-    if (typeof html2canvas !== "function"){
-      carregarHtml2canvas_().then(exportarForecast_).catch(function(){ toast("Não foi possível carregar a ferramenta de exportação."); });
-      return;
-    }
-    if (btn) btn.style.display = "none";
-    var bg = getComputedStyle(document.body).backgroundColor || "#f7f4f0";
-    html2canvas(card, { backgroundColor: bg, scale: 2, useCORS: true }).then(function(canvas){
-      if (btn) btn.style.display = "";
-      canvas.toBlob(function(blob){
-        if (!blob){ toast("Não foi possível gerar a imagem."); return; }
-        var url = URL.createObjectURL(blob), a = document.createElement("a");
-        a.href = url; a.download = "forecast-parcerias-" + todayISO() + ".png";
-        document.body.appendChild(a); a.click(); document.body.removeChild(a);
-        setTimeout(function(){ URL.revokeObjectURL(url); }, 4000);
-      }, "image/png");
-    }).catch(function(){ if (btn) btn.style.display = ""; toast("Não foi possível gerar a imagem."); });
-  }
-  document.addEventListener("click", function(ev){
-    if (!ev.target) return;
-    if (ev.target.id === "pp-forecast-export") exportarForecast_();
-    var gpCard = ev.target.closest ? ev.target.closest("[data-gp-lista]") : null;
-    if (gpCard){
-      var k2 = gpCard.getAttribute("data-gp-lista"), lista = (window.__gpListas || {})[k2] || [];
-      var titulos = { sem: "Aguardando validação do GP", acompanhou: "GP acompanhou junto", sozinho: "GP atendeu sozinho", naoteve: "Não aconteceu", ok: "Confirmadas pelo GP" };
-      var porGer = {};
-      lista.forEach(function(l){ var g = l.split(" · ")[0]; if (!porGer[g]) porGer[g] = []; porGer[g].push(l); });
-      var corpo = lista.length ? Object.keys(porGer).sort().map(function(g){
-        return '<h3 style="margin:12px 0 6px">' + renderEscaped(g.toUpperCase()) + ' (' + porGer[g].length + ')</h3>' +
-          porGer[g].map(function(l){ return '<div class="alert-row">' + renderEscaped(l.split(" · ").slice(1).join(" · ")) + '</div>'; }).join("");
-      }).join("") : '<p class="empty">Nenhum registro.</p>';
-      abrirJanela_(titulos[k2] + " (" + lista.length + ")", corpo, {
-        rodape: '<button type="button" class="btn btn-sm" id="gp-copiar">Copiar lista</button><button type="button" class="lnk" data-fechar>Fechar</button>'
-      });
-      var bc = $("gp-copiar");
-      if (bc) bc.addEventListener("click", function(){
-        var texto = titulos[k2] + " (" + lista.length + ")\n" + Object.keys(porGer).sort().map(function(g){
-          return "\n" + g.toUpperCase() + " (" + porGer[g].length + ")\n" + porGer[g].map(function(l){ return l.split(" · ").slice(1).join(" · "); }).join("\n");
-        }).join("\n");
-        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(texto).then(function(){ toast("Lista copiada."); });
-        else prompt("Copie a lista:", texto);
-      });
-      return;
-    }
-    if (ev.target.id === "pp-pipeline-copy"){
-      var abertas = window.__ppAbertas || [];
-      var porGer = {};
-      abertas.forEach(function(x){ if (!porGer[x.who]) porGer[x.who] = []; porGer[x.who].push(x); });
-      var total = abertas.reduce(function(s2, x){ return s2 + vgvNum_(x.e); }, 0);
-      var linhas = ["*TRATATIVAS ATIVAS PARCERIAS*", ""];
-      Object.keys(porGer).sort().forEach(function(g){
-        linhas.push("*" + g.toUpperCase() + "*");
-        porGer[g].sort(function(a,b){ return vgvNum_(b.e) - vgvNum_(a.e); }).forEach(function(x){
-          var un = unidadeDe_(x.e), u = ultimaTratativa_(x.e);
-          linhas.push((un ? un + " " : "") + (x.e.estoque || "") + " - *" + vgvNum_(x.e).toLocaleString("pt-BR") + "*");
-          if (u && u.texto){
-            var resumo = String(u.texto).replace(/\s+/g, " ").trim();
-            var corte = resumo.indexOf(". ");
-            if (corte > 40) resumo = resumo.slice(0, corte + 1);
-            if (resumo.length > 110) resumo = resumo.slice(0, 107).trim() + "…";
-            linhas.push(resumo);
-          }
-        });
-        linhas.push("");
-      });
-      linhas.push("*Pipeline total: " + total.toLocaleString("pt-BR") + " (" + abertas.length + " tratativas)*");
-      var texto = linhas.join("\n");
-      function ok(){ toast("Pipeline copiado. Cola no WhatsApp."); }
-      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(texto).then(ok).catch(function(){ prompt("Copie o pipeline:", texto); });
-      else prompt("Copie o pipeline:", texto);
-    }
-  });
-  function slugify(nome){
-    var s = String(nome || "").toLowerCase()
-      .normalize("NFD").replace(/[̀-ͯ]/g, "")
-      .replace(/[^a-z0-9]+/g, "-").replace(/(^-+|-+$)/g, "");
-    return s || "gerente";
-  }
-  function uniqueId(base){
-    var id = base, n = 2;
-    while (logins[id]) { id = base + "-" + n; n++; }
-    return id;
-  }
-
-  function resetTabs(container){
-    var group = container.querySelector(".tabs");
-    if (!group) return;
-    var tabs = group.querySelectorAll(".tab");
-    var alvo = (location.hash || "").replace("#", "");
-    var idx = 0;
-    tabs.forEach(function(t, i){ if (t.getAttribute("data-tab") === alvo) idx = i; });
-    tabs.forEach(function(t, i){ t.setAttribute("aria-selected", i === idx ? "true" : "false"); });
-    container.querySelectorAll(":scope > section").forEach(function(sec, i){ sec.hidden = i !== idx; });
-  }
-
+  
   // ---------- config (data/config.json) ----------
   function loadConfig(){
     return fetch("data/config.json").then(function(res){
