@@ -2556,8 +2556,8 @@
     box.classList.remove("pilha-avisos");
     box.innerHTML =
       (dormentesMeus.length ? '<h2>Parceiro há mais de 15 dias sem contato (' + dormentesMeus.length + ')</h2><p class="hint">Já teve visita, treino, proposta ou venda com você. Um contato mantém a carteira viva.</p>' +
-        '<p class="hint">Arraste para o lado para atualizar: direita é ligação, esquerda é mensagem.</p>' +
-        dormentesMeus.map(function(r){ return '<div class="alert-row aviso-arrastavel" data-nome="' + renderEscaped(r.nome) + '"><div class="fundo-arraste"><span>📞</span><span>💬</span></div><div class="conteudo-arraste"><strong>' + renderEscaped(r.nome) + '</strong> · último contato ' + fmtDM(r.ultimo) + ' <span class="idade alta">' + r.dias + 'd</span></div></div>'; }).join("") : "") +
+        '<p class="hint">Arraste para o lado e toque em Liguei ou Mensagem para atualizar.</p>' +
+        dormentesMeus.map(function(r){ return '<div class="alert-row aviso-arrastavel" data-nome="' + renderEscaped(r.nome) + '"><div class="fundo-arraste"><button type="button" class="acao-arraste ligacao" data-contato="liguei">📞<small>Liguei</small></button><button type="button" class="acao-arraste mensagem" data-contato="mensagem">💬<small>Mensagem</small></button></div><div class="conteudo-arraste"><strong>' + renderEscaped(r.nome) + '</strong> · último contato ' + fmtDM(r.ultimo) + ' <span class="idade alta">' + r.dias + 'd</span></div></div>'; }).join("") : "") +
       (pend.length ? '<h2>Confirme o que aconteceu (' + pend.length + ')</h2><p class="hint">Estavam agendados e a data já chegou. Só entram nos números depois de confirmados.</p>' +
         pend.map(function(e){ return registroRowHTML(e, { gid: me.id, podeEditar: true }); }).join("") : "");
   }
@@ -2659,7 +2659,7 @@
       cardAtual = null; inicioX = null; c.classList.remove("arrastando");
       if (Math.abs(dx) > 60 && c.classList.contains("aviso-arrastavel")){
         var alvo2 = c.querySelector(".conteudo-arraste");
-        alvo2.style.transform = "translateX(" + (dx > 0 ? 150 : -150) + "px)";
+        alvo2.style.transform = (alvo2.style.transform.indexOf("-150") !== -1 && dx > 40) ? "" : "translateX(-150px)";
         return;
       }
       if (Math.abs(dx) > 80){
