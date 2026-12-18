@@ -289,7 +289,7 @@
   function statTile(n, l, deltaHtml, sparkHtml, key, selected){
     var cls = "stat" + (selected ? " is-selected" : "");
     var attrs = key ? ' data-pilar="' + key + '" role="button" tabindex="0" aria-pressed="' + (selected ? "true" : "false") + '"' : "";
-    return '<div class="'+cls+'"'+attrs+'><div class="n">'+n+'</div><div class="l">'+l+'</div>'+(deltaHtml||"")+(sparkHtml||"")+'</div>';
+    return '<div class="'+cls+'"'+attrs+'><div class="n">'+renderEscaped(String(n))+'</div><div class="l">'+renderEscaped(String(l))+'</div>'+(deltaHtml||"")+(sparkHtml||"")+'</div>';
   }
   function pilarFilterNoteHTML(selKey){
     if (!selKey || !PILAR_FILTERS[selKey]) return "";
@@ -588,7 +588,7 @@
   function estoqueCounts(entries){
     var map = {};
     entries.forEach(function(e){
-      var k = e.estoque || "Sem estoque/lançamento";
+      if (e.tipo === "Parceiros - Contato") return; var k = e.estoque || "Sem estoque/lançamento";
       map[k] = (map[k] || 0) + 1;
     });
     var items = Object.keys(map).map(function(k){ return { label: k, value: map[k] }; });
@@ -746,7 +746,7 @@
     var vgvPorProduto = {};
     allEntries.forEach(function(e){
       if (e.tipo !== "Venda - Venda") return;
-      var k = e.estoque || "Sem estoque/lançamento";
+      if (e.tipo === "Parceiros - Contato") return; var k = e.estoque || "Sem estoque/lançamento";
       vgvPorProduto[k] = (vgvPorProduto[k] || 0) + ((typeof e.vgv === "number" && !isNaN(e.vgv)) ? e.vgv : 0);
     });
     var produtoRank;
@@ -1715,9 +1715,10 @@
       var removeId = ev.target.getAttribute("data-remove");
       var setId = ev.target.getAttribute("data-setpass");
       if (removeId){
+        if (!ev.target.dataset.holdOk){ toast("Segure o botão Desativar por 1 segundo para confirmar."); return; }
         db.doc("login/" + removeId).delete().then(function(){
-          toast("Gerente removido.");
-        }).catch(function(){ toast("Não foi possível remover."); });
+          toast("Gerente desativado. Histórico preservado na planilha.");
+        }).catch(function(){ toast("Não foi possível desativar."); });
       } else if (setId){
         var input = document.querySelector('[data-newpass="'+setId+'"]');
         var val = input ? input.value : "";
@@ -3693,7 +3694,7 @@
       return '<div class="roster-item">' +
         '<div style="display:flex; justify-content:space-between; align-items:center; gap:10px">' +
           '<strong>' + renderEscaped(logins[id].nome || id) + (gp ? ' <span class="st st-agendado">Gerente de Produto</span>' : '') + '</strong>' +
-          '<button class="btn secondary btn-sm" data-remove="' + id + '">Remover</button>' +
+          '<button class="btn secondary btn-sm hold-confirm" data-remove="' + id + '" title="Segure para confirmar">Desativar (segure)</button>' +
         '</div>' +
         '<div class="row2" style="margin-top:10px">' +
           '<input type="password" placeholder="Nova senha" data-newpass="' + id + '">' +
