@@ -1583,7 +1583,7 @@
       var senha = $("ng-senha").value;
       if (!nome || !senha){ toast("Preencha nome e senha."); return; }
       var id = uniqueId(slugify(nome));
-      if ((window.__logins || []).some(function(l){ return l.id === id; })){ toast("Já existe um acesso com esse nome."); return; }
+      if (logins[id]){ toast("Já existe um acesso com esse nome."); return; }
       if (senha.length < 8){ toast("Senha precisa de pelo menos 8 caracteres."); return; }
       var papel = $("ng-papel") ? $("ng-papel").value : "gerente";
       var dados = { nome: nome, senha: senha, papel: papel };
