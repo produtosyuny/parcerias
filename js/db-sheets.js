@@ -237,7 +237,7 @@
         if (!WEB_APP_URL) { console.error("db-sheets: falta sheetsWebAppUrl em data/config.json"); return null; }
         var controller = (typeof AbortController !== "undefined") ? new AbortController() : null;
         var timer = setTimeout(function () { if (controller) controller.abort(); }, CONNECT_TIMEOUT_MS);
-        return fetch(WEB_APP_URL + "?action=listLogins", controller ? { signal: controller.signal } : {})
+        return fetch(WEB_APP_URL + "?action=listLogins", controller ? { signal: controller.signal } : {}).catch(function(){ return fetch(WEB_APP_URL + "?action=listLogins"); })
           .then(function (res) { return res.json(); })
           .then(function (json) {
             clearTimeout(timer);

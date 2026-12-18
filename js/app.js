@@ -1471,7 +1471,7 @@
         me = null; enteredAs = null;
         apagarSessao_();
         hide($("view-login")); hide($("view-gerente")); hide($("view-diretor"));
-        $("role-badge").hidden = true; $("logout-btn").hidden = true; $("export-img-btn").hidden = true;
+        $("role-badge").hidden = true; $("logout-btn").hidden = true; 
         show($("view-setup"));
         return;
       }
@@ -1485,14 +1485,14 @@
       if (!me){
         enteredAs = null;
         hide($("view-setup")); hide($("view-gerente")); hide($("view-diretor"));
-        $("role-badge").hidden = true; $("logout-btn").hidden = true; $("export-img-btn").hidden = true;
+        $("role-badge").hidden = true; $("logout-btn").hidden = true; 
         populateLoginSelect();
         show($("view-login"));
         return;
       }
 
       hide($("view-setup")); hide($("view-login"));
-      $("role-badge").hidden = false; $("logout-btn").hidden = false; $("export-img-btn").hidden = !!(me && me.papel === "gp");
+      $("role-badge").hidden = false; $("logout-btn").hidden = false; 
 
       if (me.id !== enteredAs){
         enteredAs = me.id;
@@ -1698,7 +1698,7 @@
       }
     });
 
-    $("export-img-btn").addEventListener("click", exportarAbaComoImagem);
+    
     $("d-propostas").addEventListener("click", acaoRegistro_);
     $("d-log").addEventListener("click", acaoRegistro_);
   }
@@ -1732,20 +1732,20 @@
     var ids = Object.keys(logins);
     if (!ids.length){
       hide($("view-login")); hide($("view-gerente")); hide($("view-diretor")); hide($("view-gp"));
-      $("role-badge").hidden = true; $("logout-btn").hidden = true; $("export-img-btn").hidden = true;
+      $("role-badge").hidden = true; $("logout-btn").hidden = true; 
       show($("view-setup"));
       return;
     }
     if (!me){
       enteredAs = null;
       hide($("view-setup")); hide($("view-gerente")); hide($("view-diretor")); hide($("view-gp"));
-      $("role-badge").hidden = true; $("logout-btn").hidden = true; $("export-img-btn").hidden = true;
+      $("role-badge").hidden = true; $("logout-btn").hidden = true; 
       populateLoginSelect();
       show($("view-login"));
       return;
     }
     hide($("view-setup")); hide($("view-login"));
-    $("role-badge").hidden = false; $("logout-btn").hidden = false; $("export-img-btn").hidden = me.papel === "gp";
+    $("role-badge").hidden = false; $("logout-btn").hidden = false; 
     if (me.id !== enteredAs){
       enteredAs = me.id;
       enterApp();
@@ -1771,7 +1771,7 @@
       $("role-badge").textContent = "Gerente de Produto";
       $("hdr-sub").textContent = me.nome;
       hide($("view-diretor")); hide($("view-gerente")); show($("view-gp"));
-      $("export-img-btn").hidden = true;
+      
       enterGPView_();
       return;
     }
@@ -2632,6 +2632,10 @@
       card.classList.add("fechando");
     }).catch(function(){ toast("Não consegui registrar. Tente de novo."); });
   });
+
+  function resetTabs(view){ if(!view) return; var tabs=view.querySelectorAll(".tab"); tabs.forEach(function(t,i){ t.setAttribute("aria-selected", i===0?"true":"false"); }); var secs=view.querySelectorAll("section[data-section]"); secs.forEach(function(sec,i){ sec.hidden=i!==0; }); }
+  function slugify(nome){ return String(nome||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"")||"gerente"; }
+  function uniqueId(base){ return base+"-"+Date.now().toString(36); }
   function renderMeParceiros(){
     var box = $("g-parceiros-lista");
     if (!box || !me || me.papel !== "gerente") return;
