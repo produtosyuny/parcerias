@@ -2657,6 +2657,11 @@
       if (!cardAtual) return;
       var c = cardAtual, dx = (ev.clientX - (inicioX || 0));
       cardAtual = null; inicioX = null; c.classList.remove("arrastando");
+      if (Math.abs(dx) > 60 && c.classList.contains("aviso-arrastavel")){
+        var alvo2 = c.querySelector(".conteudo-arraste");
+        alvo2.style.transform = "translateX(" + (dx > 0 ? 150 : -150) + "px)";
+        return;
+      }
       if (Math.abs(dx) > 80){
         var nome = c.getAttribute("data-nome");
         var acaoArraste = dx > 0 ? "liguei" : "mensagem";
@@ -2701,6 +2706,16 @@
       y0 = null;
     });
   })();
+  document.addEventListener("click", function(ev){
+    var b = ev.target.closest ? ev.target.closest(".acao-arraste") : null;
+    if (!b) return;
+    var card = b.closest(".aviso-arrastavel"), nome = card.getAttribute("data-nome"), acao = b.getAttribute("data-contato");
+    card.style.maxHeight = card.offsetHeight + "px";
+    registrarContatoParceiro_(nome, acao).then(function(){
+      toast("Contato registrado: " + (acao === "liguei" ? "liguei" : "mandei mensagem") + " para " + nome + ".");
+      card.classList.add("fechando");
+    }).catch(function(){ toast("Não consegui registrar. Tente de novo."); });
+  });
   function renderMeParceiros(){
     var box = $("g-parceiros-lista");
     if (!box || !me || me.papel !== "gerente") return;

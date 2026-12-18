@@ -538,3 +538,8 @@ input[type="search"]:focus,input.busca:focus{box-shadow:0 0 0 3px rgba(138,109,5
 .aviso-arrastavel .fundo-arraste{position:absolute;inset:0;display:flex;align-items:center;justify-content:space-between;padding:0 18px;font-size:22px;pointer-events:none}
 .aviso-arrastavel .conteudo-arraste{position:relative;background:var(--card);transition:transform .25s ease;padding:2px 0}
 .aviso-arrastavel.arrastando .conteudo-arraste{transition:none}
+.acao-arraste{border:0;color:#fff;font:inherit;font-size:20px;width:74px;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;cursor:pointer}
+.acao-arraste small{font-size:11px;font-weight:700}
+.acao-arraste.ligacao{background:#2e7d4f}
+.acao-arraste.mensagem{background:#128c4a}
+.aviso-arrastavel .fundo-arraste{padding:0}
