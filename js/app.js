@@ -1373,7 +1373,7 @@
     Promise.all([
       Promise.race([
         Promise.resolve(window.PainelDB.create()),
-        new Promise(function(res){ setTimeout(function(){ res(null); }, 11000); })
+        new Promise(function(res){ setTimeout(function(){ res(null); }, 35000); })
       ]),
       loadConfig()
     ]).then(function(results){
@@ -2637,6 +2637,21 @@
   function resetTabs(view){ if(!view) return; var tabs=view.querySelectorAll(".tab"); tabs.forEach(function(t,i){ t.setAttribute("aria-selected", i===0?"true":"false"); }); var secs=view.querySelectorAll("section[data-section]"); secs.forEach(function(sec,i){ sec.hidden=i!==0; }); }
   function slugify(nome){ return String(nome||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"")||"gerente"; }
   function uniqueId(base){ return base+"-"+Date.now().toString(36); }
+
+  document.addEventListener("click", function(ev){
+    var t = ev.target;
+    if (t.id === "pp-pipeline-copy" || t.id === "pp-forecast-export"){
+      var txt = window.__pipelineTexto || "";
+      if (!txt){ toast("Abra Propostas para gerar o pipeline."); return; }
+      if (navigator.clipboard) navigator.clipboard.writeText(txt).then(function(){ toast("Pipeline copiado."); });
+      return;
+    }
+    var tile = t.closest ? t.closest("[data-gp-lista]") : null;
+    if (tile){
+      var lista = (window.__gpListas || {})[tile.getAttribute("data-gp-lista")] || [];
+      toast(lista.length ? lista.length + " registro(s) nessa lista." : "Nenhum registro nessa lista.");
+    }
+  });
   function renderMeParceiros(){
     var box = $("g-parceiros-lista");
     if (!box || !me || me.papel !== "gerente") return;
