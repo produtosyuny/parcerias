@@ -2634,9 +2634,9 @@
     }).catch(function(){ toast("Não consegui registrar. Tente de novo."); });
   });
 
-  function resetTabs(view){ if(!view) return; var tabs=view.querySelectorAll(".tab"); tabs.forEach(function(t,i){ t.setAttribute("aria-selected", i===0?"true":"false"); }); var secs=view.querySelectorAll("section[data-section]"); secs.forEach(function(sec,i){ sec.hidden=i!==0; }); }
+  function resetTabs(view){ if(!view) return; var tabs=view.querySelectorAll(".tab"); tabs.forEach(function(t,i){ t.setAttribute("aria-selected", i===0?"true":"false"); var sec=document.getElementById(t.getAttribute("data-tab")); if(sec) sec.hidden=i!==0; }); }
   function slugify(nome){ return String(nome||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"")||"gerente"; }
-  function uniqueId(base){ return base+"-"+Date.now().toString(36); }
+  function uniqueId(base){ return base; }
 
   document.addEventListener("click", function(ev){
     var t = ev.target;
