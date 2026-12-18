@@ -2958,6 +2958,7 @@
         ids.forEach(function(id){ porGer[id] = []; });
         esnap.docs.forEach(function(d){ var e = d.data(); if (porGer[e.gerenteId]) porGer[e.gerenteId].push(e); });
         entriesByGerente = porGer;
+        renderAbaNovaVisivel_();
         if (rascunhoAberto_($("view-diretor"))) return;
         renderDiretorDashboard(); renderResumoExecutivo(); renderIndividualGerente();
         renderProdutosTable(); renderTeamLog(); renderAbasNovas_(); renderMetasTime_();
@@ -3800,6 +3801,21 @@
   }
   function renderAbasNovas_(){
     renderPropostasTab(); renderParceirosTab(); renderAgendaTab(); renderMercadoTab();
+  }
+  // A aba aberta pelo hash (#d-propostas...) renderiza antes dos dados
+  // chegarem; quando a carga chega, redesenha a aba nova visivel mesmo se
+  // houver rascunho em outra parte da visao (so nao apaga rascunho dentro
+  // da propria aba visivel).
+  function renderAbaNovaVisivel_(){
+    if (!me || me.papel !== "diretor") return;
+    var ids = ["d-propostas", "d-parceiros", "d-agenda", "d-mercado"];
+    for (var i = 0; i < ids.length; i++){
+      var sec = $(ids[i]);
+      if (sec && !sec.hidden){
+        if (!rascunhoAberto_(sec)) renderAbasNovas_();
+        return;
+      }
+    }
   }
 
   function renderGerentesList(){
