@@ -1218,6 +1218,7 @@
     (CONFIG.estoques || []).forEach(function(nome){ if (!ESTOQUE_SO_SE_TIVER[nome]) bucket(nome); });
 
     allEntries.forEach(function(e){
+      if (e.tipo === "Parceiros - Contato") return;
       var nome = e.estoque || "Sem estoque/lançamento";
       var b = bucket(nome);
       if (TIPOS_PILAR(e.tipo) === "Visitas") b.visitas++;
@@ -2569,7 +2570,7 @@
       var c = cardAtual, dx = (ev.clientX - (inicioX || 0));
       cardAtual = null; inicioX = null; c.classList.remove("arrastando");
       if (Math.abs(dx) > 60){
-        var alvo2 = c.querySelector(".conteudo-arraste");
+        var alvo2 = c.querySelector(".conteudo-arraste") || c;
         alvo2.style.transform = (alvo2.style.transform.indexOf("-150") !== -1 && dx > 40) ? "" : "translateX(-150px)";
         return;
       }

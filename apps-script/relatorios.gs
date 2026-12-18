@@ -30,7 +30,7 @@ function destinatarios_() {
   }
   return { semanal: lista("EMAIL_SEMANAL"), diario: lista("EMAIL_DIARIO"), mensal: lista("EMAIL_MENSAL") };
 }
-var DESTINATARIOS = destinatarios_();
+var DESTINATARIOS = null; function dest_(){ if(!DESTINATARIOS) DESTINATARIOS = destinatarios_(); return DESTINATARIOS; }
 var ABA_REGISTRO = "Registro";
 var LINK_PAINEL = "https://produtosyuny.github.io/parcerias/";
 var FUSO = "America/Sao_Paulo";
@@ -264,11 +264,11 @@ function montarSemanal_() {
 }
 function enviarResumoSemanal() {
   var r = montarSemanal_();
-  MailApp.sendEmail({ to: DESTINATARIOS.semanal.join(","), subject: r.assunto, htmlBody: r.html });
+  MailApp.sendEmail({ to: dest_().semanal.join(","), subject: r.assunto, htmlBody: r.html });
 }
 function testarRelatorioSemanal() {
   var r = montarSemanal_();
-  MailApp.sendEmail({ to: Session.getActiveUser().getEmail() || DESTINATARIOS.semanal[0], subject: "[TESTE] " + r.assunto, htmlBody: r.html });
+  MailApp.sendEmail({ to: Session.getActiveUser().getEmail() || dest_().semanal[0], subject: "[TESTE] " + r.assunto, htmlBody: r.html });
 }
 
 /* ---------------- aviso diário: quem não registrou hoje ---------------- */
@@ -291,7 +291,7 @@ function avisoDiario() {
   if (!faltam.length) return;
   var corpo = "<p>Não registraram nada no painel hoje: <strong>" + faltam.map(esc_).join(", ") + "</strong>.</p>" +
     "<p>Lançaram hoje: " + (Object.keys(lancaramHoje).map(function (g) { return esc_(g) + " (" + lancaramHoje[g] + ")"; }).join(", ") || "ninguém") + ".</p>";
-  MailApp.sendEmail({ to: DESTINATARIOS.diario.join(","), subject: "Parcerias · " + faltam.length + " sem registro hoje", htmlBody: moldura_("Registros de hoje", corpo) });
+  MailApp.sendEmail({ to: dest_().diario.join(","), subject: "Parcerias · " + faltam.length + " sem registro hoje", htmlBody: moldura_("Registros de hoje", corpo) });
 }
 
 /* ---------------- fechamento do mês, gerente por gerente ---------------- */
@@ -314,7 +314,7 @@ function fechamentoMensal() {
       [[x.visitas, x.treinos, x.propostas, x.vendas, x.vgv ? brl_(x.vgv) : "—", conv]]) +
       '<p style="font-size:12px;color:#6f6659;margin-top:-10px">Produtos: ' + (produtos || "nenhum registro") + "</p>";
   });
-  MailApp.sendEmail({ to: DESTINATARIOS.mensal.join(","), subject: "Parcerias · fechamento " + nomeMes + " · " + brl_(t.vgv), htmlBody: moldura_("Fechamento de " + nomeMes, corpo) });
+  MailApp.sendEmail({ to: dest_().mensal.join(","), subject: "Parcerias · fechamento " + nomeMes + " · " + brl_(t.vgv), htmlBody: moldura_("Fechamento de " + nomeMes, corpo) });
 }
 
 /* ---------------- gatilhos ---------------- */
