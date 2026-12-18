@@ -1708,6 +1708,7 @@
     $("dp-save").addEventListener("click", function(){
       var val = $("dp-newpass").value;
       if (!val){ toast("Digite a nova senha."); return; }
+      if (val.length < 8){ toast("Senha precisa de pelo menos 8 caracteres."); return; }
       db.doc("login/" + me.id).update({ senha: val }).then(function(){
         $("dp-newpass").value = "";
         toast("Senha do Diretor atualizada.");
@@ -1746,6 +1747,7 @@
         var input = document.querySelector('[data-newpass="'+setId+'"]');
         var val = input ? input.value : "";
         if (!val){ toast("Digite a nova senha."); return; }
+        if (val.length < 8){ toast("Senha precisa de pelo menos 8 caracteres."); return; }
         db.doc("login/" + setId).update({ senha: val }).then(function(){
           toast("Senha atualizada.");
           if (input) input.value = "";
