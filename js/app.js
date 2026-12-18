@@ -2642,18 +2642,18 @@
 
   (function(){
     var inicioX = null, cardAtual = null;
-    document.addEventListener("touchstart", function(ev){
+    document.addEventListener("pointerdown", function(ev){
       var c = ev.target.closest ? ev.target.closest("#g-parceiros-lista .parada") : null;
-      if (!c) return; cardAtual = c; inicioX = ev.touches[0].clientX; c.classList.add("arrastando");
+      if (!c) return; cardAtual = c; inicioX = ev.clientX; c.classList.add("arrastando");
     }, { passive: true });
-    document.addEventListener("touchmove", function(ev){
+    document.addEventListener("pointermove", function(ev){
       if (!cardAtual || inicioX === null) return;
-      var dx = ev.touches[0].clientX - inicioX;
+      var dx = ev.clientX - inicioX;
       if (dx > 0) cardAtual.style.transform = "translateX(" + Math.min(dx, 110) + "px)";
     }, { passive: true });
-    document.addEventListener("touchend", function(ev){
+    document.addEventListener("pointerup", function(ev){
       if (!cardAtual) return;
-      var c = cardAtual, dx = (ev.changedTouches[0].clientX - (inicioX || 0));
+      var c = cardAtual, dx = (ev.clientX - (inicioX || 0));
       cardAtual = null; inicioX = null; c.classList.remove("arrastando");
       if (dx > 80){
         var nome = c.getAttribute("data-nome");
@@ -2670,6 +2670,32 @@
           toast("Visual restaurado. O contato já registrado fica no histórico.");
         });
       } else { c.style.transform = ""; }
+    });
+  })();
+  (function(){
+    var y0 = null, indicador = null;
+    document.addEventListener("touchstart", function(ev){
+      if (window.scrollY <= 0) y0 = ev.touches[0].clientY;
+    }, { passive: true });
+    document.addEventListener("touchmove", function(ev){
+      if (y0 === null) return;
+      var dy = ev.touches[0].clientY - y0;
+      if (dy > 40 && window.scrollY <= 0){
+        if (!indicador){
+          indicador = document.createElement("div");
+          indicador.textContent = "Solte para atualizar";
+          indicador.style.cssText = "position:fixed;top:calc(env(safe-area-inset-top,0px) + 8px);left:50%;transform:translateX(-50%);z-index:3000;background:#26221c;color:#fff;padding:8px 14px;font-size:13px";
+          document.body.appendChild(indicador);
+        }
+        indicador.textContent = dy > 90 ? "Solte para atualizar" : "Puxe para atualizar";
+      }
+    }, { passive: true });
+    document.addEventListener("touchend", function(ev){
+      if (y0 !== null && indicador && (ev.changedTouches[0].clientY - y0) > 90){
+        indicador.textContent = "Atualizando…";
+        setTimeout(function(){ location.reload(); }, 250);
+      } else if (indicador){ indicador.remove(); indicador = null; }
+      y0 = null;
     });
   })();
   function renderMeParceiros(){
