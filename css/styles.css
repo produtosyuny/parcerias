@@ -522,3 +522,15 @@ input[type="search"]:focus,input.busca:focus{box-shadow:0 0 0 3px rgba(138,109,5
 .hold-confirm.segurando::after{width:100%;transition:width .9s linear}
 .skeleton{border-radius:6px;background:linear-gradient(100deg,rgba(0,0,0,.06) 40%,rgba(0,0,0,.12) 50%,rgba(0,0,0,.06) 60%);background-size:200% 100%;animation:skeleton-brilho 1.2s infinite;min-height:18px;margin:8px 0}
 @keyframes skeleton-brilho{to{background-position:-200% 0}}
+
+/* parte 2: pilha de avisos, arrastar pro lado, apagar que fecha */
+.pilha-avisos{position:relative;cursor:pointer}
+.pilha-avisos::before,.pilha-avisos::after{content:"";position:absolute;left:10px;right:10px;height:8px;border:1px solid var(--card-border);background:var(--card);bottom:-6px;z-index:-1}
+.pilha-avisos::after{left:20px;right:20px;bottom:-11px;opacity:.6}
+.pilha-avisos.aberta{cursor:default}
+.pilha-avisos.aberta::before,.pilha-avisos.aberta::after{display:none}
+.parada{transition:transform .25s ease,opacity .25s ease,max-height .35s ease,margin .35s ease,padding .35s ease;touch-action:pan-y}
+.parada.arrastando{transition:none}
+.parada.fechando{opacity:0;transform:scaleY(.2);max-height:0!important;margin:0;padding-top:0;padding-bottom:0;overflow:hidden}
+.toast-desfazer{position:fixed;left:50%;transform:translateX(-50%);bottom:24px;z-index:3000;background:#26221c;color:#fff;padding:12px 16px;display:flex;gap:14px;align-items:center;box-shadow:0 8px 24px rgba(0,0,0,.25)}
+.toast-desfazer button{background:none;border:0;color:#e8c87a;font:inherit;font-weight:700;cursor:pointer}

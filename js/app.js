@@ -2544,6 +2544,16 @@
     }).filter(function(r){ return r.ultimo && r.dias > 15; }).sort(function(a,b){ return b.dias - a.dias; });
     box.hidden = !pend.length && !dormentesMeus.length;
     if (box.hidden){ box.innerHTML = ""; return; }
+    var totalAvisos = pend.length + dormentesMeus.length;
+    if (totalAvisos > 2 && !box.dataset.aberta){
+      box.classList.add("pilha-avisos"); box.classList.remove("aberta");
+      box.innerHTML = '<h2>Avisos (' + totalAvisos + ')</h2><p class="hint">' +
+        (dormentesMeus.length ? dormentesMeus.length + ' parceiro(s) há +15 dias sem contato. ' : '') +
+        (pend.length ? pend.length + ' registro(s) para confirmar. ' : '') + 'Toque para abrir.</p>';
+      box.onclick = function(){ box.dataset.aberta = "1"; box.classList.add("aberta"); box.classList.remove("pilha-avisos"); box.onclick = null; renderPendentes_(); };
+      return;
+    }
+    box.classList.remove("pilha-avisos");
     box.innerHTML =
       (dormentesMeus.length ? '<h2>Parceiro há mais de 15 dias sem contato (' + dormentesMeus.length + ')</h2><p class="hint">Já teve visita, treino, proposta ou venda com você. Um contato mantém a carteira viva.</p>' +
         dormentesMeus.map(function(r){ return '<div class="alert-row"><strong>' + renderEscaped(r.nome) + '</strong> · último contato ' + fmtDM(r.ultimo) + ' <span class="idade alta">' + r.dias + 'd</span></div>'; }).join("") : "") +
@@ -2630,6 +2640,38 @@
     '</div>';
   }
 
+  (function(){
+    var inicioX = null, cardAtual = null;
+    document.addEventListener("touchstart", function(ev){
+      var c = ev.target.closest ? ev.target.closest("#g-parceiros-lista .parada") : null;
+      if (!c) return; cardAtual = c; inicioX = ev.touches[0].clientX; c.classList.add("arrastando");
+    }, { passive: true });
+    document.addEventListener("touchmove", function(ev){
+      if (!cardAtual || inicioX === null) return;
+      var dx = ev.touches[0].clientX - inicioX;
+      if (dx > 0) cardAtual.style.transform = "translateX(" + Math.min(dx, 110) + "px)";
+    }, { passive: true });
+    document.addEventListener("touchend", function(ev){
+      if (!cardAtual) return;
+      var c = cardAtual, dx = (ev.changedTouches[0].clientX - (inicioX || 0));
+      cardAtual = null; inicioX = null; c.classList.remove("arrastando");
+      if (dx > 80){
+        var nome = c.getAttribute("data-nome");
+        c.style.maxHeight = c.offsetHeight + "px";
+        requestAnimationFrame(function(){ c.classList.add("fechando"); });
+        registrarContatoParceiro_(nome, "mensagem").then(function(){ toast("Contato registrado: mandei mensagem para " + nome + "."); })
+          .catch(function(){ c.classList.remove("fechando"); c.style.transform = ""; toast("Não consegui registrar. Tente de novo."); });
+        var t = document.createElement("div"); t.className = "toast-desfazer";
+        t.innerHTML = '<span>Arraste registrado como mensagem</span><button type="button">Desfazer</button>';
+        document.body.appendChild(t);
+        var timer = setTimeout(function(){ t.remove(); }, 5000);
+        t.querySelector("button").addEventListener("click", function(){
+          clearTimeout(timer); t.remove(); c.classList.remove("fechando"); c.style.transform = ""; c.style.maxHeight = "";
+          toast("Visual restaurado. O contato já registrado fica no histórico.");
+        });
+      } else { c.style.transform = ""; }
+    });
+  })();
   function renderMeParceiros(){
     var box = $("g-parceiros-lista");
     if (!box || !me || me.papel !== "gerente") return;
