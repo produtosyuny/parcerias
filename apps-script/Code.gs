@@ -184,9 +184,10 @@ function limparSessoesVencidas_() {
 function login_(id, senha) {
   var cache = CacheService.getScriptCache();
   var chave = "erros_" + id;
-  var erros = Number(cache.get(chave) || 0);
   var lock = LockService.getScriptLock(); lock.waitLock(10000);
+  var esperaForaDoLock = false;
   try {
+    var erros = Number(cache.get(chave) || 0);
     var sh = ss_().getSheetByName(SHEET_LOGIN);
     var row = acharLinhaLogin_(sh, id);
     var linha = row === -1 ? null : sh.getRange(row, 1, 1, 4).getValues()[0];
@@ -194,16 +195,19 @@ function login_(id, senha) {
       var novosErros = erros + 1;
       cache.put(chave, String(novosErros), BLOQUEIO_SEG);
       // Anti-DoS: quem sabe a senha nunca fica travado por erro de terceiro;
-      // tentativa errada após o limite fica lenta (lock + espera) e genérica.
-      if (novosErros >= MAX_ERROS) Utilities.sleep(2000);
-      falha_(novosErros >= MAX_ERROS ? "bloqueado" : "senha", "nome ou senha incorretos");
+      // tentativa errada após o limite fica lenta e genérica — mas a espera
+      // acontece FORA do lock, para não segurar os registros de ninguém.
+      esperaForaDoLock = novosErros >= MAX_ERROS;
+    } else {
+      cache.remove(chave);
+      if (String(linha[2]).indexOf("h1$") !== 0) sh.getRange(row, 3).setValue(novaSenhaGuardada_(senha)); // embaralha a senha antiga
+      if (Math.random() < 0.1) limparSessoesVencidas_();
+      var u = { id: String(linha[0]), nome: String(linha[1] || ""), papel: String(linha[3] || "") };
+      return { ok: true, sess: criarSessao_(u), id: u.id, nome: u.nome, papel: u.papel };
     }
-    cache.remove(chave);
-    if (String(linha[2]).indexOf("h1$") !== 0) sh.getRange(row, 3).setValue(novaSenhaGuardada_(senha)); // embaralha a senha antiga
-    if (Math.random() < 0.1) limparSessoesVencidas_();
-    var u = { id: String(linha[0]), nome: String(linha[1] || ""), papel: String(linha[3] || "") };
-    return { ok: true, sess: criarSessao_(u), id: u.id, nome: u.nome, papel: u.papel };
   } finally { lock.releaseLock(); }
+  if (esperaForaDoLock) Utilities.sleep(2000);
+  falha_(esperaForaDoLock ? "bloqueado" : "senha", "nome ou senha incorretos");
 }
 function logout_(token) { props_().deleteProperty("s_" + token); return { ok: true }; }
 

@@ -94,10 +94,10 @@ function paraNumero_(v) {
 
 // mesma regra do Painel: visita/treino só conta quando REALIZADO (agendado e
 // cancelado ficam de fora); registro antigo sem status com data futura = agendado.
+// Decisão do Rogerio (18/12): GP "não aconteceu"/"atendeu sozinho" PERMANECE
+// contando como trabalho do gerente — rastreável para auditoria, não descartado.
 function feito_(e) {
   if (e.tipo === "Parceiros - Contato") return false;
-  if ((e.tipo.indexOf("Visitas") === 0 || e.tipo.indexOf("Treinamento") === 0) &&
-      (e.gpValidacao === "naoteve" || e.gpValidacao === "sozinho")) return false;
   if (e.tipo.indexOf("Venda") === 0) return true;
   if (e.status === "Agendado" || e.status === "Cancelado") return false;
   if (e.status === "Realizado") return true;
