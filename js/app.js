@@ -3089,10 +3089,30 @@
     if ($("d-pilar-filter-note")) $("d-pilar-filter-note").innerHTML = pilarFilterNoteHTML(sel);
 
     var ticket = agg.vendas ? (agg.vgv / agg.vendas) : 0;
+    // "Potencial em propostas abertas" e ESTOQUE, nao fluxo do periodo
+    // (decisao do Rogerio, 18/12): soma TODAS as abertas, independente do
+    // periodo selecionado, mantendo o filtro de gerente e produto. Mesma
+    // regra de "aberta" da aba Propostas e do Pulso: Venda - Proposta,
+    // nao Perdida/Cancelada, nao convertida em venda.
+    var potencialAberto = 0;
+    ids.forEach(function(id){
+      var raw = entriesByGerente[id] || [];
+      var convertidas = {};
+      raw.forEach(function(e){
+        if (e.tipo === "Venda - Venda" && e.convertidaDeProposta) convertidas[e.convertidaDeProposta] = true;
+      });
+      raw.forEach(function(e){
+        if (e.tipo !== "Venda - Proposta") return;
+        if (dState.estoque && e.estoque !== dState.estoque) return;
+        if (e.status === "Perdida" || e.status === "Cancelado") return;
+        if (e.criadoEm && convertidas[e.criadoEm]) return;
+        potencialAberto += (typeof e.vgv === "number" && !isNaN(e.vgv)) ? e.vgv : 0;
+      });
+    });
     $("d-vgv-hero").innerHTML = heroKpi(
       fmtBRL(agg.vgv),
       deltaBadge(agg.vgv, prevAgg.vgv),
-      heroMini(agg.vendas, "Vendas") + heroMini(fmtBRL(ticket), "Ticket médio") + heroMini(fmtBRL(agg.vgvPropostas), "Potencial em propostas abertas")
+      heroMini(agg.vendas, "Vendas") + heroMini(fmtBRL(ticket), "Ticket médio") + heroMini(fmtBRL(potencialAberto), "Potencial em propostas abertas")
     );
 
     if ($("d-meta-vgv")){
