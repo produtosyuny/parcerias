@@ -75,9 +75,10 @@ function ultimaAtualizacao_(cel) {
 }
 function paraData_(v) {
   if (v instanceof Date) return new Date(v.getFullYear(), v.getMonth(), v.getDate());
-  var m = /^(\d{2})\/(\d{2})\/(\d{4})/.exec(String(v || ""));
+  var t = String(v || "").trim();
+  var m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(t);
   if (m) return new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1]));
-  m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(v || ""));
+  m = /^(\d{4})-(\d{2})-(\d{2})/.exec(t);
   if (m) return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
   return null;
 }
@@ -108,7 +109,7 @@ function feito_(e) {
 // Regra ÚNICA de proposta aberta (auditoria 18/12, C-01), igual ao Painel:
 // Venda - Proposta, não Perdida, não Cancelado, não convertida em venda.
 function propostaAberta_(e, convertidas) {
-  return e.tipo === "Venda - Proposta" && e.status !== "Perdida" && e.status !== "Cancelado" && !convertidas[e.criadoEm];
+  return e.tipo === "Venda - Proposta" && !!e.criadoEm && e.status !== "Perdida" && e.status !== "Cancelado" && !convertidas[e.criadoEm];
 }
 function totais_(lista, todos) {
   var convertidas = {};

@@ -376,9 +376,9 @@ function idUnicoRegistro_(sh, gerenteId, idCliente) {
 function garantirPropostaLivre_(sh, gerenteId, propostaId, linhaPropria) {
   var last = sh.getLastRow();
   if (last < 2) return;
-  var cols = sh.getRange(2, 10, last - 1, 3).getValues(); // J gerente, K id, L convertidaDe
+  var cols = sh.getRange(2, 5, last - 1, 8).getValues(); // E tipo ... J gerente, K id, L convertidaDe
   for (var i = 0; i < cols.length; i++) {
-    if (String(cols[i][0]) === String(gerenteId) && String(cols[i][2]) === String(propostaId) && (i + 2) !== linhaPropria)
+    if (String(cols[i][0]) === "Venda - Venda" && String(cols[i][5]) === String(gerenteId) && String(cols[i][7]) === String(propostaId) && (i + 2) !== linhaPropria)
       falha_("dados", "esta proposta já virou venda; não dá para vincular outra");
   }
 }
@@ -401,6 +401,17 @@ function numeroCelula_(v) {
   t = t.replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", ".");
   return Number(t);
 }
+// Reanálise GPT (18/12): vínculo proposta->venda só em registro Venda -
+// Venda e só para proposta aberta (não Perdida/Cancelado).
+function validarVinculoProposta_(sh, gerenteId, tipoRegistro, propostaId, linhaPropria) {
+  if (tipoRegistro !== "Venda - Venda") falha_("dados", "só uma venda pode ser vinculada a uma proposta");
+  var linhaProp = acharLinhaRegistro_(sh, gerenteId, propostaId);
+  if (linhaProp === -1 || String(sh.getRange(linhaProp, 5).getValue()) !== "Venda - Proposta")
+    falha_("dados", "proposta vinculada não encontrada");
+  var st = String(sh.getRange(linhaProp, 13).getValue() || "");
+  if (st === "Perdida" || st === "Cancelado") falha_("dados", "proposta vinculada não está aberta");
+  garantirPropostaLivre_(sh, gerenteId, propostaId, linhaPropria);
+}
 function addEntry_(gerenteId, entry) {
   if (!gerenteId || !entry || !entry.tipo) falha_("dados", "registro incompleto");
   validarEntrada_(entry, false);
@@ -410,12 +421,7 @@ function addEntry_(gerenteId, entry) {
     var id = idUnicoRegistro_(sh, gerenteId, entry.criadoEm);
     var existente = acharLinhaRegistro_(sh, gerenteId, id);
     if (existente !== -1) return { ok: true, id: id, duplicado: true };
-    if (entry.convertidaDeProposta) {
-      var linhaProp = acharLinhaRegistro_(sh, gerenteId, entry.convertidaDeProposta);
-      if (linhaProp === -1 || String(sh.getRange(linhaProp, 5).getValue()) !== "Venda - Proposta")
-        falha_("dados", "proposta vinculada não encontrada");
-      garantirPropostaLivre_(sh, gerenteId, entry.convertidaDeProposta, -1);
-    }
+    if (entry.convertidaDeProposta) validarVinculoProposta_(sh, gerenteId, entry.tipo, entry.convertidaDeProposta, -1);
     var row = proximaLinhaVazia_(sh);
     var rng = sh.getRange(row, 1, 1, REGISTRO_LAST_COL);
     rng.setValues([[
@@ -463,10 +469,8 @@ function updateEntry_(gerenteId, criadoEm, patch, u) {
         patch.status !== undefined ? patch.status : statusAtual);
     }
     if (patch && patch.convertidaDeProposta) {
-      var lp = acharLinhaRegistro_(sh, gerenteId, patch.convertidaDeProposta);
-      if (lp === -1 || String(sh.getRange(lp, 5).getValue()) !== "Venda - Proposta")
-        falha_("dados", "proposta vinculada não encontrada");
-      garantirPropostaLivre_(sh, gerenteId, patch.convertidaDeProposta, row);
+      var tipoEfetivo = patch.tipo !== undefined ? patch.tipo : String(sh.getRange(row, 5).getValue() || "");
+      validarVinculoProposta_(sh, gerenteId, tipoEfetivo, patch.convertidaDeProposta, row);
     }
     Object.keys(patch || {}).forEach(function (k) {
       var col = CAMPOS_EDITAVEIS[k];

@@ -2937,7 +2937,7 @@
       .sort(function(a,b){ return ((logins[a] || {}).nome || "").localeCompare((logins[b] || {}).nome || ""); });
     var wb = weekBounds(), meta = metaVgvGerente_();
     function cel(v, m, a){ return '<td class="' + (v >= m ? "ok-txt" : "baixo-txt") + '">' + v + ' / ' + m + (a ? ' <span class="hint-inline">+' + a + ' ag.</span>' : '') + '</td>'; }
-    $("m-time").innerHTML = ids.length ? '<table class="prod-table"><thead><tr><th>Gerente</th><th>Plantão</th><th>Visita imob.</th><th>Apres. Jesuíno</th><th>VGV do mês</th></tr></thead><tbody>' +
+    $("m-time").innerHTML = ids.length ? '<table class="prod-table"><thead><tr><th>Gerente</th><th>Plantão</th><th>Visita imob.</th><th>Apres. produto</th><th>VGV do mês</th></tr></thead><tbody>' +
       ids.map(function(id){
         var raw = entriesByGerente[id] || [], w = computeWeek(raw, wb), v = vgvDoMes_(raw);
         return '<tr><td class="produto-nome">' + renderEscaped((logins[id] || {}).nome || id) + '</td>' +
@@ -3610,6 +3610,8 @@
     var lista = gprLista_(b).slice().sort(function(x, y){ return (x.data || "").localeCompare(y.data || "") || (x.estoque || "").localeCompare(y.estoque || ""); });
     var cel = function(v){ v = String(v == null ? "" : v); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; return /[";\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
     var tipoTxt = function(t){ return { "Visitas - Visita": "Visita", "Visitas - Retorno": "Retorno", "Treinamento - Em Stand": "Treinamento no stand",
+      "Treinamento - Plantão no stand": "Plantão no stand", "Treinamento - Apresentação de produto no stand": "Apresentação no stand",
+      "Treinamento - Apresentação de produto na imobiliária": "Apresentação na imobiliária",
       "Treinamento - Em Imobiliária": "Treinamento na imobiliária", "Venda - Proposta": "Proposta", "Venda - Venda": "Venda" }[t] || t; };
     var linhas = [["Data", "Tipo", "Produto", "Gerente", "Parceiro"]].concat(lista.map(function(e){
       var p = e.data.split("-");
