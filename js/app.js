@@ -176,6 +176,28 @@
     var b = monthBounds();
     return computeTotals(filterEntries(entries || [], b, ""), entries || []).vgv;
   }
+  function faltaVendasHTML_(vgv, meta){
+    if (!meta || meta <= 0) return "";
+    var falta = meta - vgv;
+    if (falta <= 0) return '<div class="meta-vgv-rodape"><strong>Meta do mês batida.</strong></div>';
+    var dCorte = new Date(); dCorte.setDate(dCorte.getDate() - 180);
+    var corte = dCorte.getFullYear() + "-" + String(dCorte.getMonth() + 1).padStart(2, "0") + "-" + String(dCorte.getDate()).padStart(2, "0");
+    var vendas = (myEntriesRaw || []).filter(function(e){
+      return e.tipo === "Venda - Venda" && contaComoFeito_(e) && e.data && e.data >= corte &&
+        typeof e.vgv === "number" && e.vgv > 0;
+    });
+    var ticket = vendas.length >= 2
+      ? vendas.reduce(function(s2, e){ return s2 + e.vgv; }, 0) / vendas.length : 0;
+    var doTime = false;
+    if (!ticket && window.__ticketTime && window.__ticketTime.nTime >= 2){
+      ticket = window.__ticketTime.ticketTime; doTime = true;
+    }
+    if (!ticket) return "";
+    var n = Math.ceil(falta / ticket);
+    return '<div class="meta-vgv-rodape">Isso equivale a cerca de ' + n + (n === 1 ? ' venda' : ' vendas') +
+      ' no ' + (doTime ? 'ticket médio do time' : 'seu ticket médio') + ' (' + fmtBRLCurto_(ticket) + ').' +
+      '<br><span class="hint">Equivalência pelo ticket médio dos últimos 6 meses, não é previsão.</span></div>';
+  }
   function metaBarraHTML(vgv, meta, titulo){
     var pct = meta ? Math.round(vgv / meta * 100) : 0;
     var hoje = new Date(), b = monthBounds();
@@ -2001,6 +2023,14 @@
   }
   function enterGerenteView(){
     $("f-data").value = todayISO();
+    if (!window.__ticketTimePedido && db && db.ticketMedio){
+      window.__ticketTimePedido = true;
+      db.ticketMedio().then(function(r){
+        window.__ticketTime = r;
+        if (typeof renderMinhaSemana_ === "function") renderMinhaSemana_();
+        if (typeof renderMeAll === "function") renderMeAll();
+      }).catch(function(){});
+    }
     if (!formWired){
       formWired = true;
       $("f-tipo").addEventListener("change", function(){
@@ -2187,7 +2217,7 @@
     var wBounds = weekBounds();
     var w = computeWeek(myEntriesRaw, wBounds);
     $("me-week").innerHTML = '<p class="hint" style="margin-bottom:8px">Semana de ' + fmtRange(wBounds) + '</p>' + weekRowsHTML(w, metas);
-    if ($("me-meta-vgv")) $("me-meta-vgv").innerHTML = metaBarraHTML(vgvDoMes_(myEntriesRaw), metaVgvGerente_(), "Meta de VGV do mês");
+    if ($("me-meta-vgv")) $("me-meta-vgv").innerHTML = metaBarraHTML(vgvDoMes_(myEntriesRaw), metaVgvGerente_(), "Meta de VGV do mês") + faltaVendasHTML_(vgvDoMes_(myEntriesRaw), metaVgvGerente_());
   }
 
   function renderMeTotals(entries, prevEntries, bounds){
@@ -3942,7 +3972,7 @@
         '<button type="button" class="lnk" data-sem-parc="mensagem" data-nome="' + renderEscaped(r.nome) + '">Mensagem</button></div></div>';
     }).join("") : '<p class="empty">Nenhum parceiro há mais de 15 dias sem contato.</p>';
     // (4) ritmo: mesmos números de Meus números
-    $("sem-ritmo").innerHTML = metaBarraHTML(vgvDoMes_(myEntriesRaw), metaVgvGerente_(), "Meta de VGV do mês");
+    $("sem-ritmo").innerHTML = metaBarraHTML(vgvDoMes_(myEntriesRaw), metaVgvGerente_(), "Meta de VGV do mês") + faltaVendasHTML_(vgvDoMes_(myEntriesRaw), metaVgvGerente_());
   }
   function renderMinhaAgenda_(){
     var box = $("g-agenda-lista");

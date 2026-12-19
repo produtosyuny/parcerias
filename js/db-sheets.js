@@ -242,7 +242,7 @@
           .then(function (json) {
             clearTimeout(timer);
             if (json && json.error) { console.error("db-sheets: " + json.error + " — o Code.gs da planilha é a versão 2?"); return null; }
-            return { collection: collection, doc: doc, auth: auth };
+            return { collection: collection, doc: doc, auth: auth, ticketMedio: function () { return apiGet("ticketMedio"); } };
           }).catch(function (err) {
             clearTimeout(timer);
             console.error("db-sheets: não foi possível conectar ao Apps Script.", err);

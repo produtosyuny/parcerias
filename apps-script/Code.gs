@@ -85,6 +85,7 @@ function doGet(e) {
     if (u.papel === "gp") falha_("proibido", "Gerente de Produto só vê a própria lista");
     if (p.action === "listEntries") return listEntries_(podeVer_(u, p.gerenteId), u.papel === "diretor");
     if (p.action === "getMetas") return getMetas_();
+    if (p.action === "ticketMedio") return ticketMedio_();
     if (p.action === "listCorretores") return listCorretores_(u.papel === "diretor" ? p.gerenteId : u.id);
     return { error: "unknown action" };
   });
@@ -784,4 +785,25 @@ function setMetas_(metas) {
 function testar() {
   console.log(JSON.stringify(listLogins_()));
   console.log(JSON.stringify(getMetas_()));
+}
+
+// Agregado do time p/ equivalência "falta = N vendas": só média e contagem,
+// nenhuma linha de outro gerente vai pro cliente do gerente.
+function ticketMedio_() {
+  var sh = abaRegistro_(), last = sh.getLastRow();
+  if (last < 2) return { ticketTime: 0, nTime: 0 };
+  var tz = ss_().getSpreadsheetTimeZone();
+  var corte = Utilities.formatDate(new Date(Date.now() - 180 * 86400000), tz, "yyyy-MM-dd");
+  var rows = sh.getRange(2, 1, last - 1, 13).getValues();
+  var soma = 0, n = 0;
+  rows.forEach(function (r) {
+    if (String(r[4] || "") !== "Venda - Venda") return;
+    var st = String(r[12] || "");
+    if (st === "Cancelado" || st === "Agendado") return;
+    var d = dataISO_(r[0], tz);
+    if (!d || d < corte) return;
+    var v = numeroCelula_(r[8]);
+    if (v > 0) { soma += v; n++; }
+  });
+  return { ticketTime: n ? soma / n : 0, nTime: n };
 }
