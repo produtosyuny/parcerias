@@ -2619,7 +2619,7 @@
       primeiraOuRecorrente: "Recorrente",
       observacao: tentativa ? "Tentativa de contato sem sucesso."
         : "Contato com o parceiro: " + (acao === "liguei" ? "liguei" : "mandei mensagem") + ".",
-      vgv: "", criadoEm: novoIdRegistro_(), status: "Realizado"
+      vgv: "", criadoEm: novoIdRegistro_()
     });
   }
   function avisarParceirosDormentes_(){
