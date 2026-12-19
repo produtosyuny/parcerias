@@ -300,6 +300,65 @@
     // Trabalho do gerente nao e so atender; rastreavel nos alertas, auditoria dele depois.
     return true;
   }
+  // Entrega 6 (simulação): veredito por gerente. Função pura, sem tela ainda.
+  function vereditoGerente_(entries, hoje, janela){
+    var JAN = janela || 4;
+    function isoMais(iso, dias){
+      var d = new Date(iso + "T12:00:00"); d.setDate(d.getDate() + dias);
+      return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+    }
+    var fimAtual = hoje, iniAtual = isoMais(hoje, -(JAN * 7 - 1));
+    var fimAnt = isoMais(iniAtual, -1), iniAnt = isoMais(fimAnt, -(JAN * 7 - 1));
+    function medir(ini, fim){
+      var m = { atividade: 0, carteiraSet: {}, oportunidades: 0, resultado: 0, temRegistro: false };
+      (entries || []).forEach(function(e){
+        if (!e.data || e.data < ini || e.data > fim) return;
+        m.temRegistro = true;
+        if ((TIPOS_PILAR(e.tipo) === "Visitas" || TIPOS_PILAR(e.tipo) === "Treinamento") && contaComoFeito_(e)) m.atividade++;
+        if (ehContatoEfetivo_(e) && e.parceiro) m.carteiraSet[String(e.parceiro).trim().toLowerCase()] = 1;
+        if (e.tipo === "Venda - Proposta") m.oportunidades++;
+        if (e.tipo === "Venda - Venda" && contaComoFeito_(e) && typeof e.vgv === "number") m.resultado += e.vgv;
+      });
+      m.carteira = Object.keys(m.carteiraSet).length;
+      return m;
+    }
+    var a = medir(iniAnt, fimAnt), b = medir(iniAtual, fimAtual);
+    var dims = [
+      { nome: "Atividade", ant: a.atividade, atual: b.atividade, piso: 2 },
+      { nome: "Carteira", ant: a.carteira, atual: b.carteira, piso: 2 },
+      { nome: "Propostas", ant: a.oportunidades, atual: b.oportunidades, piso: 2 },
+      { nome: "VGV", ant: a.resultado, atual: b.resultado, piso: 300000 }
+    ];
+    dims.forEach(function(d){
+      if (!a.temRegistro && !b.temRegistro){ d.estado = "sem dados"; return; }
+      var dif = d.atual - d.ant;
+      var pctOk = d.ant === 0 ? true : Math.abs(dif) >= Math.abs(d.ant) * 0.2;
+      if (dif >= d.piso && pctOk) d.estado = "Sobe";
+      else if (dif <= -d.piso && pctOk) d.estado = "Cai";
+      else d.estado = "Igual";
+    });
+    var comDados = dims.filter(function(d){ return d.estado !== "sem dados"; });
+    var sobem = dims.filter(function(d){ return d.estado === "Sobe"; });
+    var caem = dims.filter(function(d){ return d.estado === "Cai"; });
+    var chaveSobe = sobem.some(function(d){ return d.nome === "Propostas" || d.nome === "VGV"; });
+    var chaveCai = caem.some(function(d){ return d.nome === "Propostas" || d.nome === "VGV"; });
+    var veredito;
+    if (comDados.length < 2) veredito = "Dados insuficientes";
+    else if (sobem.length >= 2 && caem.length === 0 && chaveSobe) veredito = "Melhorando";
+    else if (caem.length >= 2 && sobem.length === 0 && chaveCai) veredito = "Caindo";
+    else veredito = "Estável";
+    function fmt(d){
+      if (d.estado === "sem dados") return d.nome + " sem dados";
+      if (d.estado === "Igual") return d.nome + " igual";
+      var f = d.nome === "VGV" ? function(v){ return fmtBRLCurto_(v); } : function(v){ return String(v); };
+      return d.nome + " " + f(d.ant) + " → " + f(d.atual);
+    }
+    return {
+      veredito: veredito, janela: JAN,
+      periodo: iniAnt + " a " + fimAnt + " × " + iniAtual + " a " + fimAtual,
+      dimensoes: dims, explicacao: dims.map(fmt).join(" · ")
+    };
+  }
   function ehContatoEfetivo_(e){
     if (e.tipo === "Parceiros - Tentativa") return false;
     return contaComoFeito_(e) || e.tipo === "Venda - Proposta" || e.tipo === "Parceiros - Contato";
