@@ -636,6 +636,7 @@
   function novoRecorrenteCounts(entries){
     var c = { novo: 0, recorrente: 0 };
     entries.forEach(function(e){
+      if (e.tipo === "Parceiros - Contato" || e.tipo === "Parceiros - Tentativa") return;
       if (e.primeiraOuRecorrente === "Primeira vez") c.novo++;
       else if (e.primeiraOuRecorrente === "Recorrente") c.recorrente++;
     });
