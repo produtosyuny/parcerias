@@ -86,6 +86,7 @@ function ehContatoEfetivo_(e){
 function perfil(nome, ant, atual){
   const entries=[];
   function add(data,tipo,n,parc,vgv){for(let i=0;i<n;i++)entries.push({data,tipo,parceiro:parc&&parc.length?parc[i%parc.length]:"P"+i,vgv:vgv||0,status:"Realizado",unidade:"U"+i,estoque:"155"});}
+  if(ant.atividade) add("2026-10-20","Visitas - Visita",1,ant.parceiros);
   add("2026-11-10","Visitas - Visita",ant.atividade,ant.parceiros);
   add("2026-11-10","Venda - Proposta",ant.propostas,ant.parceiros);
   if(ant.vgv)add("2026-11-10","Venda - Venda",1,ant.parceiros,ant.vgv);

@@ -300,7 +300,7 @@
     // Trabalho do gerente nao e so atender; rastreavel nos alertas, auditoria dele depois.
     return true;
   }
-  // Entrega 6 (simulação): veredito por gerente. Função pura, sem tela ainda.
+  // Entrega 6: veredito por gerente. JANELA = 4 (decisão do time, 19/12; passa a 8 com histórico).
   function vereditoGerente_(entries, hoje, janela){
     var JAN = janela || 4;
     function isoMais(iso, dias){
@@ -358,9 +358,14 @@
       var f = d.nome === "VGV" ? function(v){ return fmtBRLCurto_(v); } : function(v){ return String(v); };
       return d.nome + " " + f(d.ant) + " → " + f(d.atual);
     }
+    var motivo = "";
+    if (veredito === "Dados insuficientes")
+      motivo = a.registros < 5 ? "menos de 5 registros na janela anterior" : "histórico menor que " + (JAN * 2) + " semanas";
+    function dm(iso){ return iso.slice(8,10) + "/" + iso.slice(5,7); }
     return {
-      veredito: veredito, janela: JAN,
-      periodo: iniAnt + " a " + fimAnt + " × " + iniAtual + " a " + fimAtual,
+      veredito: veredito, janela: JAN, motivo: motivo,
+      periodo: "últimas " + JAN + " semanas (" + dm(iniAtual) + "–" + dm(fimAtual) + ") × " +
+        JAN + " anteriores (" + dm(iniAnt) + "–" + dm(fimAnt) + ")",
       dimensoes: dims, explicacao: dims.map(fmt).join(" · ")
     };
   }
@@ -1395,6 +1400,16 @@
     );
 
     if ($("i-meta-vgv")) $("i-meta-vgv").innerHTML = metaBarraHTML(vgvDoMes_(entries), metaVgvGerente_(), "Meta de VGV do mês — " + nome);
+    if ($("i-veredito")){
+      var JANELA_VEREDITO = 4; // JANELA = 4 (decisão do time, 19/12; passa a 8 com histórico)
+      var vd = vereditoGerente_(entries, hojeISO_(), JANELA_VEREDITO);
+      var simbolo = vd.veredito === "Melhorando" ? "↑" : vd.veredito === "Caindo" ? "↓" : vd.veredito === "Estável" ? "–" : "?";
+      var cor = vd.veredito === "Melhorando" ? "#1f8f5a" : vd.veredito === "Caindo" ? "#a8402c" : "inherit";
+      $("i-veredito").innerHTML = '<div class="alert-row"><strong>' + renderEscaped(nome) + '</strong> · ' +
+        '<strong style="color:' + cor + '">' + simbolo + ' ' + renderEscaped(vd.veredito) + '</strong>' +
+        (vd.motivo ? ' (' + renderEscaped(vd.motivo) + ')' : '') +
+        '<br><span class="hint">' + renderEscaped(vd.periodo) + '<br>' + renderEscaped(vd.explicacao) + '</span></div>';
+    }
     if ($("i-week")){
       var wbI = weekBounds();
       $("i-week").innerHTML = '<p class="hint" style="margin-bottom:8px">Semana de ' + fmtRange(wbI) + '</p>' + weekRowsHTML(computeWeek(entries, wbI), metas);
