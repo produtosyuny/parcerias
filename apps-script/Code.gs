@@ -56,7 +56,7 @@ var TIPOS_VALIDOS = {
   "Treinamento - Em Stand": 1, "Treinamento - Em Imobiliária": 1,
   "Treinamento - Plantão no stand": 1, "Treinamento - Visita a imobiliária": 1,
   "Treinamento - Apresentação de produto no stand": 1, "Treinamento - Apresentação de produto na imobiliária": 1,
-  "Venda - Proposta": 1, "Venda - Venda": 1, "Parceiros - Contato": 1
+  "Venda - Proposta": 1, "Venda - Venda": 1, "Parceiros - Contato": 1, "Parceiros - Tentativa": 1
 };
 var STATUS_VALIDOS = { "Agendado": 1, "Realizado": 1, "Cancelado": 1, "Em negociação": 1, "Perdida": 1, "": 1 };
 var PRIMEIRA_VALIDOS = { "Primeira vez": 1, "Recorrente": 1, "": 1 };
