@@ -176,6 +176,32 @@
     var b = monthBounds();
     return computeTotals(filterEntries(entries || [], b, ""), entries || []).vgv;
   }
+  function faltaVendasHTML_(vgv, meta){
+    var falta = meta - vgv;
+    if (falta <= 0) return '<div class="meta-vgv-rodape"><strong>Meta do mês batida.</strong></div>';
+    var corte = new Date(Date.now() - 180 * 86400000).toISOString().slice(0,10);
+    function ticketDe(entries){
+      var vendas = (entries || []).filter(function(e){
+        return e.tipo === "Venda - Venda" && e.data && e.data >= corte && typeof e.vgv === "number" && e.vgv > 0;
+      });
+      return vendas.length >= 2
+        ? vendas.reduce(function(s2, e){ return s2 + e.vgv; }, 0) / vendas.length : 0;
+    }
+    var ticket = ticketDe(myEntriesRaw), doTime = false;
+    if (!ticket){
+      var todas = [];
+      Object.keys(entriesByGerente).forEach(function(id){ todas = todas.concat(entriesByGerente[id] || []); });
+      ticket = ticketDe(todas); doTime = !!ticket;
+    }
+    var html = '<div class="meta-vgv-rodape">Falta ' + fmtBRLCurto_(falta) + ' para a meta.';
+    if (ticket){
+      var n = Math.ceil(falta / ticket);
+      html += ' No ' + (doTime ? 'ticket médio do time' : 'seu ticket médio') + ' (' + fmtBRLCurto_(ticket) +
+        '), isso equivale a cerca de ' + n + (n === 1 ? ' venda.' : ' vendas.') +
+        '<br><span class="hint">Equivalência pelo ticket médio dos últimos 6 meses, não é previsão.</span>';
+    }
+    return html + '</div>';
+  }
   function metaBarraHTML(vgv, meta, titulo){
     var pct = meta ? Math.round(vgv / meta * 100) : 0;
     var hoje = new Date(), b = monthBounds();
@@ -2187,7 +2213,7 @@
     var wBounds = weekBounds();
     var w = computeWeek(myEntriesRaw, wBounds);
     $("me-week").innerHTML = '<p class="hint" style="margin-bottom:8px">Semana de ' + fmtRange(wBounds) + '</p>' + weekRowsHTML(w, metas);
-    if ($("me-meta-vgv")) $("me-meta-vgv").innerHTML = metaBarraHTML(vgvDoMes_(myEntriesRaw), metaVgvGerente_(), "Meta de VGV do mês");
+    if ($("me-meta-vgv")) $("me-meta-vgv").innerHTML = metaBarraHTML(vgvDoMes_(myEntriesRaw), metaVgvGerente_(), "Meta de VGV do mês") + faltaVendasHTML_(vgvDoMes_(myEntriesRaw), metaVgvGerente_());
   }
 
   function renderMeTotals(entries, prevEntries, bounds){
