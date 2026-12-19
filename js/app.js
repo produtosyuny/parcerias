@@ -1089,10 +1089,49 @@
         alertaAcomp(atrasadas.length, "acompanhamento(s) atrasado(s)") +
         alertaAcomp(hojeAcomp.length, "acompanhamento(s) para hoje");
     }
+    // Entrega 3: comando + escalonamento + pendências do GP
+    var esc14 = dadosAcomp.abertas.filter(function(x){ return diasAtraso_(x.e) >= 14; });
+    var esc21 = dadosAcomp.abertas.filter(function(x){ return diasAtraso_(x.e) >= 21; });
+    var paradas7 = dadosAcomp.abertas.filter(function(x){ return diasSemAtualizar_(x.e) >= PRAZO_TRATATIVA; });
+    var idsGer = Object.keys(logins).filter(function(id){ return logins[id].papel === "gerente"; });
+    var vgvMesTime = idsGer.reduce(function(sum, id){ return sum + vgvDoMes_(entriesByGerente[id] || []); }, 0);
+    var faltaMeta = Math.max(0, metaVgvGerente_() * idsGer.length - vgvMesTime);
+    var gpPend = pendenciasGP_();
+    var gpPend3 = gpPend.map(function(g){ return { nome: g.nome, lista: g.lista.filter(function(i){ return i.dias >= 3; }) }; })
+      .filter(function(g){ return g.lista.length; });
+    var gpTotal3 = gpPend3.reduce(function(s2, g){ return s2 + g.lista.length; }, 0);
+    function comandoTile(valor, rotulo, href){
+      return '<a class="stat" href="' + href + '" style="text-decoration:none;color:inherit"><div class="n">' + valor + '</div><div class="l">' + rotulo + '</div></a>';
+    }
+    if ($("r-comando")) $("r-comando").innerHTML =
+      comandoTile(fmtBRLCurto_(dadosAcomp.pipeline), "Em aberto (" + dadosAcomp.abertas.length + ")", "#d-propostas") +
+      comandoTile(String(esc14.length), "Atrasados 14+ dias", "#d-propostas") +
+      comandoTile(String(paradas7.length), "Parados 7+ dias sem atualização", "#d-propostas") +
+      comandoTile(fmtBRLCurto_(faltaMeta), "Falta para a meta do mês", "#d-visao") +
+      comandoTile(String(gpTotal3), "Validações do GP pendentes 3+ dias", "#d-resumo");
+    if ($("r-gp-pendentes")){
+      $("r-gp-pendentes").innerHTML = gpPend3.length
+        ? '<h3 style="margin-top:12px">Validações do GP pendentes</h3>' + gpPend3.map(function(g){
+            var antiga = g.lista[0];
+            return '<div class="alert-row"><strong>' + renderEscaped(g.nome) + '</strong> · ' + g.lista.length + ' pendente(s) · mais antiga há ' + antiga.dias + ' dias (' +
+              renderEscaped(antiga.x.e.estoque || "—") + ' · ' + renderEscaped(antiga.x.who) + ' · ' + fmtDM(antiga.x.e.data) + ')</div>';
+          }).join("")
+        : '<div class="alert-row ok" style="margin-top:12px">Nenhuma validação do GP pendente há 3 dias ou mais.</div>';
+    }
+    var alertasExtra = esc21.map(function(x){
+      return { gerente: x.who, texto: "Acompanhamento atrasado há " + diasAtraso_(x.e) + " dias: " +
+        (x.e.estoque || "—") + (unidadeDe_(x.e) ? " unid. " + unidadeDe_(x.e) : "") + " · " + (x.e.proximaAcao || "sem próxima ação") };
+    });
+    gpPend.forEach(function(g){
+      var velhas = g.lista.filter(function(i){ return i.dias >= 7; });
+      if (velhas.length) alertasExtra.push({ gerente: "GP · " + g.nome,
+        texto: velhas.length + " validação(ões) pendente(s) há 7 dias ou mais (mais antiga há " + velhas[0].dias + " dias)." });
+    });
+    var todosAlertas = r.alertas.concat(alertasExtra);
     var boxAlertas = $("r-alertas");
     if (boxAlertas){
-      boxAlertas.innerHTML = r.alertas.length
-        ? '<h3 style="margin-top:4px">Para conversar (' + r.alertas.length + ')</h3>' + r.alertas.map(function(a){
+      boxAlertas.innerHTML = todosAlertas.length
+        ? '<h3 style="margin-top:4px">Para conversar (' + todosAlertas.length + ')</h3>' + todosAlertas.map(function(a){
             return '<div class="alert-row"><strong>' + renderEscaped(a.gerente) + '</strong> · ' + renderEscaped(a.texto) + '</div>';
           }).join("")
         : '<div class="alert-row ok">Nenhum alerta de atividade ou validação GP no período.</div>';
@@ -2365,6 +2404,29 @@
     if (e.dataAcomp < hoje) return { k: "atrasado", label: "Acompanhamento atrasado · " + fmtDM(e.dataAcomp), ordem: 0 };
     if (e.dataAcomp === hoje) return { k: "hoje", label: "Acompanhamento hoje", ordem: 1 };
     return { k: "futuro", label: "Acompanhamento " + fmtDM(e.dataAcomp), ordem: 3 };
+  }
+  function diasAtraso_(e){
+    var desde = e.atrasoDesde || (e.dataAcomp && e.dataAcomp < hojeISO_() ? e.dataAcomp : "");
+    return desde ? Math.max(0, diasEntre_(desde, hojeISO_())) : 0;
+  }
+  function pendenciasGP_(){
+    var mapa = produtosComGP_(), hoje = hojeISO_(), porGP = {};
+    todosRegistros_().forEach(function(x){
+      var e = x.e;
+      if (!e.data || e.data >= hoje || e.status === "Cancelado" || e.gpValidacao) return;
+      if (!gpCobre_(e, mapa)) return;
+      var dias = diasEntre_(e.data, hoje);
+      (mapa[normProd_(e.estoque)] || ["GP"]).forEach(function(nome){
+        if (!porGP[nome]) porGP[nome] = { nome: nome, lista: [] };
+        porGP[nome].lista.push({ x: x, dias: dias });
+      });
+    });
+    return Object.keys(porGP).map(function(k){
+      var g = porGP[k];
+      g.lista.sort(function(a,b){ return b.dias - a.dias; });
+      g.maisAntiga = g.lista[0];
+      return g;
+    }).sort(function(a,b){ return b.lista.length - a.lista.length; });
   }
   function proximaAcaoHTML_(e){
     var st = estadoAcomp_(e);
