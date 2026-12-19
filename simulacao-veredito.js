@@ -101,4 +101,6 @@ const perfis=[
  perfil("Caindo",{atividade:14,propostas:6,vgv:1200000,parceiros:["A","B","C","D","E","F","G"]},
                   {atividade:8,propostas:2,vgv:500000,parceiros:["A","B","C"]}),
 ];
+perfis.push(perfil("Novo",{atividade:0,propostas:0,vgv:0,parceiros:[]},
+                      {atividade:3,propostas:2,vgv:0,parceiros:["A","B","C"]}));
 perfis.forEach(p=>{const r=vereditoGerente_(p.entries,"2026-12-19",4);console.log(p.nome,"=>",r.veredito,"|",r.explicacao,"|",r.periodo);});

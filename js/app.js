@@ -310,13 +310,16 @@
     var fimAtual = hoje, iniAtual = isoMais(hoje, -(JAN * 7 - 1));
     var fimAnt = isoMais(iniAtual, -1), iniAnt = isoMais(fimAnt, -(JAN * 7 - 1));
     function medir(ini, fim){
-      var m = { atividade: 0, carteiraSet: {}, oportunidades: 0, resultado: 0, temRegistro: false };
+      var m = { atividade: 0, carteiraSet: {}, oportunidades: 0, resultado: 0, temRegistro: false, registros: 0, propSet: {} };
       (entries || []).forEach(function(e){
         if (!e.data || e.data < ini || e.data > fim) return;
-        m.temRegistro = true;
+        m.temRegistro = true; m.registros++;
         if ((TIPOS_PILAR(e.tipo) === "Visitas" || TIPOS_PILAR(e.tipo) === "Treinamento") && contaComoFeito_(e)) m.atividade++;
         if (ehContatoEfetivo_(e) && e.parceiro) m.carteiraSet[String(e.parceiro).trim().toLowerCase()] = 1;
-        if (e.tipo === "Venda - Proposta") m.oportunidades++;
+        if (e.tipo === "Venda - Proposta"){
+          var chave = [String(e.parceiro || "").trim().toLowerCase(), unidadeDe_(e), String(e.estoque || "").trim().toLowerCase()].join("|");
+          if (!m.propSet[chave]){ m.propSet[chave] = 1; m.oportunidades++; }
+        }
         if (e.tipo === "Venda - Venda" && contaComoFeito_(e) && typeof e.vgv === "number") m.resultado += e.vgv;
       });
       m.carteira = Object.keys(m.carteiraSet).length;
@@ -338,12 +341,14 @@
       else d.estado = "Igual";
     });
     var comDados = dims.filter(function(d){ return d.estado !== "sem dados"; });
+    var primeiro = (entries || []).reduce(function(min, e){ return e.data && (!min || e.data < min) ? e.data : min; }, "");
+    var baseCurta = a.registros < 5 || (primeiro && primeiro > iniAnt);
     var sobem = dims.filter(function(d){ return d.estado === "Sobe"; });
     var caem = dims.filter(function(d){ return d.estado === "Cai"; });
     var chaveSobe = sobem.some(function(d){ return d.nome === "Propostas" || d.nome === "VGV"; });
     var chaveCai = caem.some(function(d){ return d.nome === "Propostas" || d.nome === "VGV"; });
     var veredito;
-    if (comDados.length < 2) veredito = "Dados insuficientes";
+    if (baseCurta || comDados.length < 2) veredito = "Dados insuficientes";
     else if (sobem.length >= 2 && caem.length === 0 && chaveSobe) veredito = "Melhorando";
     else if (caem.length >= 2 && sobem.length === 0 && chaveCai) veredito = "Caindo";
     else veredito = "Estável";
