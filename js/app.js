@@ -2612,7 +2612,7 @@
     return db.collection("registros/" + me.id + "/entries").add({
       data: hojeISO_(), estoque: "", tipo: "Parceiros - Contato", parceiro: nome,
       primeiraOuRecorrente: "Recorrente", observacao: "Contato com o parceiro: " + (acao === "liguei" ? "liguei" : "mandei mensagem") + ".",
-      vgv: "", criadoEm: novoIdRegistro_(), status: "Realizado"
+      vgv: "", criadoEm: novoIdRegistro_(), status: ""
     });
   }
   function avisarParceirosDormentes_(){
