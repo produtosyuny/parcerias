@@ -2091,7 +2091,7 @@
         var salvar;
         if (editando){
           var patch = {};
-          ["data","tipo","estoque","primeiraOuRecorrente","parceiro","observacao","vgv","unidade","status","convertidaDeProposta","proximaAcao","dataAcomp"].forEach(function(k){
+          ["data","tipo","estoque","primeiraOuRecorrente","parceiro","observacao","vgv","unidade","status","convertidaDeProposta","proximaAcao","dataAcomp","atividadeOrigem"].forEach(function(k){
             patch[k] = (entry[k] === undefined) ? "" : entry[k];
           });
           salvar = col.update(editando.criadoEm, patch);
@@ -2100,6 +2100,7 @@
         }
         salvar.then(function(){
           var foco = (CONFIG.produtosFoco || []).indexOf(entry.estoque) >= 0;
+          window.__origemPendente = "";
           toast(editando ? "Alteração salva." : (foco ? "Parabéns! " + entry.estoque + " é produto foco. Registrado." : (entry.status === "Agendado" ? "Agendado. Depois da data, confirme se aconteceu." : "Registrado.")));
           sairDoModoEdicao_();
           limparForm_();
@@ -2320,7 +2321,39 @@
       b.disabled = true;
       return col.remove(id).then(feito("Registro excluído.")).catch(erro);
     }
-    if (acao === "aconteceu") return col.update(id, { status: "Realizado" }).then(feito("Confirmado.")).catch(erro);
+    if (acao === "aconteceu"){
+      var TIPOS_GEROU = { "Visitas - Visita":1, "Visitas - Retorno":1, "Treinamento - Em Stand":1,
+        "Treinamento - Plantão no stand":1, "Treinamento - Apresentação de produto no stand":1,
+        "Treinamento - Em Imobiliária":1, "Treinamento - Apresentação de produto na imobiliária":1 };
+      return col.update(id, { status: "Realizado" }).then(function(){
+        toast("Confirmado.");
+        if (!e || !TIPOS_GEROU[e.tipo] || !me || me.papel !== "gerente") return;
+        var w = b.parentNode;
+        if (!w || w.querySelector(".gerou-box")) return;
+        var bx = document.createElement("div"); bx.className = "perda-box gerou-box";
+        bx.innerHTML = '<strong>Gerou proposta?</strong> ' +
+          '<button type="button" class="btn btn-sm gerou-sim">Sim</button> ' +
+          '<button type="button" class="btn btn-sm gerou-nao">Não</button>';
+        w.appendChild(bx);
+        bx.querySelector(".gerou-nao").addEventListener("click", function(){ bx.remove(); });
+        bx.querySelector(".gerou-sim").addEventListener("click", function(){
+          bx.remove();
+          if (editando) sairDoModoEdicao_();
+          limparForm_();
+          var aba = document.querySelector('#view-gerente > .tabs .tab[data-tab="g-novo"]');
+          if (aba) aba.click();
+          $("f-data").value = todayISO();
+          $("f-tipo").value = "Venda - Proposta";
+          $("f-tipo").dispatchEvent(new Event("change"));
+          $("f-estoque").value = e.estoque || "";
+          $("f-primeira").value = e.primeiraOuRecorrente || "";
+          $("f-parceiro").value = e.parceiro || "";
+          window.__origemPendente = e.criadoEm;
+          window.scrollTo(0, 0);
+          toast("Complete unidade, valor, próxima ação e data.");
+        });
+      }).catch(erro);
+    }
     if (acao === "naoaconteceu") return col.update(id, { status: "Cancelado" }).then(feito("Marcado como não aconteceu.")).catch(erro);
     if (acao === "reabrir") return col.update(id, { status: "Em negociação", motivo: "" }).then(feito("Proposta reaberta.")).catch(erro);
     if (acao === "perdida"){
