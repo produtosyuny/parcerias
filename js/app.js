@@ -300,6 +300,10 @@
     // Trabalho do gerente nao e so atender; rastreavel nos alertas, auditoria dele depois.
     return true;
   }
+  function ehContatoEfetivo_(e){
+    if (e.tipo === "Parceiros - Tentativa") return false;
+    return contaComoFeito_(e) || e.tipo === "Venda - Proposta" || e.tipo === "Parceiros - Contato";
+  }
   function aConfirmar_(e){ return statusEfetivo_(e) === "Agendado" && e.data && e.data <= todayISO(); }
 
   // incluirTodos = true: não esconde agendados/cancelados (usado nas listas de registros)
@@ -644,7 +648,7 @@
   function estoqueCounts(entries){
     var map = {};
     entries.forEach(function(e){
-      if (e.tipo === "Parceiros - Contato") return; var k = e.estoque || "Sem estoque/lançamento";
+      if (e.tipo === "Parceiros - Contato" || e.tipo === "Parceiros - Tentativa") return; var k = e.estoque || "Sem estoque/lançamento";
       map[k] = (map[k] || 0) + 1;
     });
     var items = Object.keys(map).map(function(k){ return { label: k, value: map[k] }; });
@@ -802,7 +806,7 @@
     var vgvPorProduto = {};
     allEntries.forEach(function(e){
       if (e.tipo !== "Venda - Venda") return;
-      if (e.tipo === "Parceiros - Contato") return; var k = e.estoque || "Sem estoque/lançamento";
+      if (e.tipo === "Parceiros - Contato" || e.tipo === "Parceiros - Tentativa") return; var k = e.estoque || "Sem estoque/lançamento";
       vgvPorProduto[k] = (vgvPorProduto[k] || 0) + ((typeof e.vgv === "number" && !isNaN(e.vgv)) ? e.vgv : 0);
     });
     var produtoRank;
@@ -1383,7 +1387,7 @@
     (CONFIG.estoques || []).forEach(function(nome){ if (!ESTOQUE_SO_SE_TIVER[nome]) bucket(nome); });
 
     allEntries.forEach(function(e){
-      if (e.tipo === "Parceiros - Contato") return;
+      if (e.tipo === "Parceiros - Contato" || e.tipo === "Parceiros - Tentativa") return;
       var nome = e.estoque || "Sem estoque/lançamento";
       var b = bucket(nome);
       if (TIPOS_PILAR(e.tipo) === "Visitas") b.visitas++;
@@ -2155,7 +2159,7 @@
         if (!b){ acaoRegistro_(ev); return; }
         b.disabled = true;
         registrarContatoParceiro_(b.getAttribute("data-nome"), b.getAttribute("data-sem-parc"))
-          .then(function(){ toast("Contato registrado. Carteira viva."); })
+          .then(function(){ toast(b.getAttribute("data-sem-parc") === "tentativa" ? "Tentativa registrada." : "Contato registrado. Carteira viva."); })
           .catch(function(){ b.disabled = false; toast("Não foi possível registrar. Tente de novo."); });
       });
     }
@@ -2599,7 +2603,7 @@
     return agruparParceiros_(myEntriesRaw).map(function(g){
       var ultimo = null, ultimaEntry = null;
       g.entries.forEach(function(e){
-        if (!(contaComoFeito_(e) || e.tipo === "Venda - Proposta" || e.tipo === "Parceiros - Contato")) return;
+        if (!ehContatoEfetivo_(e)) return;
         var u = e.data;
         (e.atualizacoes || []).forEach(function(a){ var d = String(a.em || "").slice(0,10); if (d && (!u || d > u)) u = d; });
         if (u && u <= hoje && (!ultimo || u > ultimo)){ ultimo = u; ultimaEntry = e; }
@@ -2609,9 +2613,12 @@
       .sort(function(a,b){ return b.dias - a.dias; });
   }
   function registrarContatoParceiro_(nome, acao){
+    var tentativa = acao === "tentativa";
     return db.collection("registros/" + me.id + "/entries").add({
-      data: hojeISO_(), estoque: "", tipo: "Parceiros - Contato", parceiro: nome,
-      primeiraOuRecorrente: "Recorrente", observacao: "Contato com o parceiro: " + (acao === "liguei" ? "liguei" : "mandei mensagem") + ".",
+      data: hojeISO_(), estoque: "", tipo: tentativa ? "Parceiros - Tentativa" : "Parceiros - Contato", parceiro: nome,
+      primeiraOuRecorrente: "Recorrente",
+      observacao: tentativa ? "Tentativa de contato sem sucesso."
+        : "Contato com o parceiro: " + (acao === "liguei" ? "liguei" : "mandei mensagem") + ".",
       vgv: "", criadoEm: novoIdRegistro_(), status: "Realizado"
     });
   }
@@ -2626,7 +2633,8 @@
           '<div class="gp-linha">último contato ' + fmtDM(r.ultimo) + ' · <strong>há ' + r.dias + ' dias</strong></div>' +
           '<div class="parada-acoes">' +
             '<button type="button" class="btn btn-sm" data-parc="liguei">Liguei</button>' +
-            '<button type="button" class="btn secondary btn-sm" data-parc="mensagem">Mandei mensagem</button>' +
+            '<button type="button" class="btn secondary btn-sm" data-parc="mensagem">Mensagem</button>' +
+            '<button type="button" class="btn secondary btn-sm" data-parc="tentativa">Sem sucesso</button>' +
             '<button type="button" class="btn secondary btn-sm" data-parc="depois">Depois</button>' +
           '</div></div>';
       }).join("");
@@ -2648,7 +2656,10 @@
         resolvido("Adiado por 3 dias."); return;
       }
       b.disabled = true;
-      registrarContatoParceiro_(nome, acao).then(function(){ resolvido("Contato registrado. Carteira viva."); })
+      registrarContatoParceiro_(nome, acao).then(function(){
+        if (acao === "tentativa"){ b.disabled = false; toast("Tentativa registrada. O alerta continua até o contato."); }
+        else resolvido("Contato registrado. Carteira viva.");
+      })
         .catch(function(){ b.disabled = false; toast("Não foi possível registrar. Tente de novo."); });
     });
   }
@@ -2812,7 +2823,7 @@
     var hojeP = hojeISO_();
     var dormentesMeus = (me.papel === "gerente" ? agruparParceiros_(myEntriesRaw) : []).map(function(g){
       var ultimo = null;
-      g.entries.forEach(function(e){ if (!(contaComoFeito_(e) || e.tipo === "Venda - Proposta" || e.tipo === "Parceiros - Contato")) return; var u = e.data; (e.atualizacoes || []).forEach(function(a){ var d = String(a.em || "").slice(0,10); if (d && (!u || d > u)) u = d; }); if (u && u <= hojeP && (!ultimo || u > ultimo)) ultimo = u; });
+      g.entries.forEach(function(e){ if (!ehContatoEfetivo_(e)) return; var u = e.data; (e.atualizacoes || []).forEach(function(a){ var d = String(a.em || "").slice(0,10); if (d && (!u || d > u)) u = d; }); if (u && u <= hojeP && (!ultimo || u > ultimo)) ultimo = u; });
       return { nome: g.nome, ultimo: ultimo, dias: ultimo ? diasEntre_(ultimo, hojeP) : 0 };
     }).filter(function(r){ return r.ultimo && r.dias > 15; }).sort(function(a,b){ return b.dias - a.dias; });
     box.hidden = !pend.length && !dormentesMeus.length;
@@ -3014,7 +3025,7 @@
     var linhas = agruparParceiros_(myEntriesRaw).map(function(g){
       var r = { nome: g.nome, visitas: 0, treinos: 0, propostas: 0, vendas: 0, ultimo: null, entry: null };
       g.entries.forEach(function(e){
-        if (!(contaComoFeito_(e) || e.tipo === "Venda - Proposta" || e.tipo === "Parceiros - Contato")) return;
+        if (!ehContatoEfetivo_(e)) return;
         var p = TIPOS_PILAR(e.tipo);
         if (p === "Visitas") r.visitas++; else if (p === "Treinamento") r.treinos++;
         else if (e.tipo === "Venda - Proposta") r.propostas++; else if (e.tipo === "Venda - Venda") r.vendas++;
@@ -3035,7 +3046,8 @@
         '<div class="gp-linha">' + r.visitas + ' visita(s) · ' + r.treinos + ' treino(s) · ' + r.propostas + ' proposta(s) · ' + r.vendas + ' venda(s) · último contato ' + (r.ultimo ? fmtDM(r.ultimo) : "—") + '</div>' +
         '<div class="parada-acoes">' +
           '<button type="button" class="btn btn-sm" data-parc-tab="liguei">Liguei</button>' +
-          '<button type="button" class="btn secondary btn-sm" data-parc-tab="mensagem">Mandei mensagem</button>' +
+          '<button type="button" class="btn secondary btn-sm" data-parc-tab="mensagem">Mensagem</button>' +
+          '<button type="button" class="btn secondary btn-sm" data-parc-tab="tentativa">Sem sucesso</button>' +
         '</div></div>';
     }).join("");
     if (!box.dataset.ok){
@@ -3046,7 +3058,7 @@
         var card = b.closest(".parada"), nome = card.getAttribute("data-nome"), acao = b.getAttribute("data-parc-tab");
         b.disabled = true;
         registrarContatoParceiro_(nome, acao)
-          .then(function(){ toast("Contato registrado. Carteira viva."); })
+          .then(function(){ toast(acao === "tentativa" ? "Tentativa registrada." : "Contato registrado. Carteira viva."); })
           .catch(function(){ b.disabled = false; toast("Não consegui registrar. Tente de novo."); });
       });
     }
@@ -3579,7 +3591,7 @@
     var linhas = grupos.map(function(g){
       var r = { nome: g.nome, variantes: g.variantes, visitas: 0, treinos: 0, propostas: 0, vendas: 0, vgv: 0, ultimo: null, ger: {} };
       g.entries.forEach(function(e){
-        if (!contaComoFeito_(e) && e.tipo !== "Venda - Proposta" && e.tipo !== "Parceiros - Contato") return;
+        if (!ehContatoEfetivo_(e)) return;
         var p = TIPOS_PILAR(e.tipo);
         if (p === "Visitas") r.visitas++;
         else if (p === "Treinamento") r.treinos++;
@@ -3969,7 +3981,8 @@
       return '<div class="alert-row"><strong>' + renderEscaped(r.nome) + '</strong> · último contato ' + fmtDM(r.ultimo) +
         ' <span class="idade alta">' + r.dias + 'd</span>' +
         '<div class="acoes"><button type="button" class="lnk ok" data-sem-parc="liguei" data-nome="' + renderEscaped(r.nome) + '">Liguei</button>' +
-        '<button type="button" class="lnk" data-sem-parc="mensagem" data-nome="' + renderEscaped(r.nome) + '">Mensagem</button></div></div>';
+        '<button type="button" class="lnk" data-sem-parc="mensagem" data-nome="' + renderEscaped(r.nome) + '">Mensagem</button>' +
+        '<button type="button" class="lnk" data-sem-parc="tentativa" data-nome="' + renderEscaped(r.nome) + '">Sem sucesso</button></div></div>';
     }).join("") : '<p class="empty">Nenhum parceiro há mais de 15 dias sem contato.</p>';
     // (4) ritmo: mesmos números de Meus números
     $("sem-ritmo").innerHTML = metaBarraHTML(vgvDoMes_(myEntriesRaw), metaVgvGerente_(), "Meta de VGV do mês") + faltaVendasHTML_(vgvDoMes_(myEntriesRaw), metaVgvGerente_());
