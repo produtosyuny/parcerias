@@ -1591,6 +1591,7 @@
     var tabs = view.querySelectorAll(".tab"), alvo = null;
     tabs.forEach(function(t){ if (t.getAttribute("data-tab") === id) alvo = t; });
     if (!alvo) return false;
+    if (id !== "g-novo") window.__origemPendente = "";
     tabs.forEach(function(t){ t.setAttribute("aria-selected", t === alvo ? "true" : "false"); });
     tabs.forEach(function(t){
       var sec = document.getElementById(t.getAttribute("data-tab"));
@@ -2004,6 +2005,7 @@
       formWired = true;
       $("f-tipo").addEventListener("change", function(){
         var tipo = $("f-tipo").value;
+        if (tipo !== "Venda - Proposta") window.__origemPendente = "";
         var isRetorno = tipo === "Visitas - Retorno";
         $("f-primeira").disabled = isRetorno;
         if (isRetorno) $("f-primeira").value = "Recorrente";
@@ -2087,11 +2089,13 @@
         if (tipo === "Venda - Venda" && $("f-conversao") && $("f-conversao").value){
           entry.convertidaDeProposta = $("f-conversao").value;
         }
+        if (!editando && tipo === "Venda - Proposta" && window.__origemPendente)
+          entry.atividadeOrigem = window.__origemPendente;
         var col = db.collection("registros/" + me.id + "/entries");
         var salvar;
         if (editando){
           var patch = {};
-          ["data","tipo","estoque","primeiraOuRecorrente","parceiro","observacao","vgv","unidade","status","convertidaDeProposta","proximaAcao","dataAcomp","atividadeOrigem"].forEach(function(k){
+          ["data","tipo","estoque","primeiraOuRecorrente","parceiro","observacao","vgv","unidade","status","convertidaDeProposta","proximaAcao","dataAcomp"].forEach(function(k){
             patch[k] = (entry[k] === undefined) ? "" : entry[k];
           });
           salvar = col.update(editando.criadoEm, patch);
@@ -2241,6 +2245,7 @@
     $("form-titulo").textContent = "Registrar ação";
   }
   function entrarNoModoEdicao_(e){
+    window.__origemPendente = "";
     editando = e;
     limparForm_();
     $("f-data").value = e.data || todayISO();

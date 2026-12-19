@@ -48,8 +48,8 @@ var CAB_ATUALIZ = "Atualizações da proposta";
 var COL_PROX = 21; // U = próxima ação da proposta
 var COL_ACOMP = 22; // V = data de acompanhamento (yyyy-mm-dd)
 var CAB_PROX = ["Próxima ação", "Data acompanhamento"];
-var COL_ATRASO = 23;
-var COL_ORIGEM = 24; // X = atividade de origem (criadoEm), só criação, só proposta // W = atrasoDesde: primeiro vencimento do acompanhamento; remarcar não limpa
+var COL_ATRASO = 23; // W = atrasoDesde: primeiro vencimento do acompanhamento; remarcar não limpa
+var COL_ORIGEM = 24; // X = atividade de origem (criadoEm), só criação, só proposta
 var VALIDACOES_GP = { ok: 1, acompanhou: 1, sozinho: 1, naoteve: 1 };
 var TIPOS_VALIDOS = {
   "Visitas - Visita": 1, "Visitas - Retorno": 1,
