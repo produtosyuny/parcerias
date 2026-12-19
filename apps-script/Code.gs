@@ -459,14 +459,7 @@ function addEntry_(gerenteId, entry) {
     ]]);
     // unidade "0101" continua texto, não vira 101
     sh.getRange(row, 15).setNumberFormat("@");
-    if (prox) {
-      var vAntiga = dataISO_(sh.getRange(row, COL_ACOMP).getValue(), tz);
-      var wAtual = dataISO_(sh.getRange(row, COL_ATRASO).getValue(), tz);
-      sh.getRange(row, COL_PROX, 1, 2).setValues([[textoSeguro_(prox.proximaAcao, 120), prox.dataAcomp]]);
-      if (texto) sh.getRange(row, COL_ATRASO).setValue("");
-      else if (!wAtual && vAntiga && vAntiga < Utilities.formatDate(new Date(), tz, "yyyy-MM-dd"))
-        sh.getRange(row, COL_ATRASO).setValue(vAntiga);
-    }
+    if (prox) sh.getRange(row, COL_PROX, 1, 2).setValues([[textoSeguro_(prox.proximaAcao, 120), prox.dataAcomp]]);
     return { ok: true, id: id };
   } finally { lock.releaseLock(); }
 }
@@ -486,7 +479,7 @@ function acharLinhaRegistro_(sh, gerenteId, criadoEm) {
 
 var CAMPOS_EDITAVEIS = {
   data: 1, estoque: 4, tipo: 5, parceiro: 6, primeiraOuRecorrente: 7, observacao: 8, vgv: 9,
-  convertidaDeProposta: 12, status: 13, motivo: 14, unidade: 15, proximaAcao: 21, dataAcomp: 22, atrasoDesde: 23
+  convertidaDeProposta: 12, status: 13, motivo: 14, unidade: 15, proximaAcao: 21, dataAcomp: 22
 };
 function updateEntry_(gerenteId, criadoEm, patch, u) {
   var lock = LockService.getScriptLock(); lock.waitLock(10000);
@@ -511,13 +504,17 @@ function updateEntry_(gerenteId, criadoEm, patch, u) {
         patch.proximaAcao = proxEf.proximaAcao; patch.dataAcomp = proxEf.dataAcomp;
       } else { patch.proximaAcao = ""; patch.dataAcomp = ""; }
     }
-    if (patch && patch.status === "Perdida") { patch.proximaAcao = ""; patch.dataAcomp = ""; patch.atrasoDesde = ""; }
-    if (patch && patch.dataAcomp !== undefined && patch.atrasoDesde === undefined) {
+    // W (atrasoDesde) é só do servidor: cliente não escreve nela.
+    if (patch && patch.status === "Perdida") {
+      patch.proximaAcao = ""; patch.dataAcomp = "";
+      sh.getRange(row, COL_ATRASO).setValue("");
+    } else if (patch && patch.dataAcomp !== undefined) {
       var vOld = dataISO_(sh.getRange(row, COL_ACOMP).getValue(), ss_().getSpreadsheetTimeZone());
       var wOld = dataISO_(sh.getRange(row, COL_ATRASO).getValue(), ss_().getSpreadsheetTimeZone());
       var hojeS = Utilities.formatDate(new Date(), ss_().getSpreadsheetTimeZone(), "yyyy-MM-dd");
-      if (!wOld && vOld && vOld < hojeS) patch.atrasoDesde = vOld;
+      if (!wOld && vOld && vOld < hojeS) sh.getRange(row, COL_ATRASO).setValue(vOld);
     }
+    if (patch) delete patch.atrasoDesde;
     if (patch && patch.convertidaDeProposta) {
       var tipoEfetivo = patch.tipo !== undefined ? patch.tipo : String(sh.getRange(row, 5).getValue() || "");
       validarVinculoProposta_(sh, gerenteId, tipoEfetivo, patch.convertidaDeProposta, row);
