@@ -1591,6 +1591,7 @@
     var tabs = view.querySelectorAll(".tab"), alvo = null;
     tabs.forEach(function(t){ if (t.getAttribute("data-tab") === id) alvo = t; });
     if (!alvo) return false;
+    if (id !== "g-novo") window.__origemPendente = "";
     tabs.forEach(function(t){ t.setAttribute("aria-selected", t === alvo ? "true" : "false"); });
     tabs.forEach(function(t){
       var sec = document.getElementById(t.getAttribute("data-tab"));
@@ -2004,6 +2005,7 @@
       formWired = true;
       $("f-tipo").addEventListener("change", function(){
         var tipo = $("f-tipo").value;
+        if (tipo !== "Venda - Proposta") window.__origemPendente = "";
         var isRetorno = tipo === "Visitas - Retorno";
         $("f-primeira").disabled = isRetorno;
         if (isRetorno) $("f-primeira").value = "Recorrente";
@@ -2087,6 +2089,8 @@
         if (tipo === "Venda - Venda" && $("f-conversao") && $("f-conversao").value){
           entry.convertidaDeProposta = $("f-conversao").value;
         }
+        if (!editando && tipo === "Venda - Proposta" && window.__origemPendente)
+          entry.atividadeOrigem = window.__origemPendente;
         var col = db.collection("registros/" + me.id + "/entries");
         var salvar;
         if (editando){
@@ -2100,6 +2104,7 @@
         }
         salvar.then(function(){
           var foco = (CONFIG.produtosFoco || []).indexOf(entry.estoque) >= 0;
+          window.__origemPendente = "";
           toast(editando ? "Alteração salva." : (foco ? "Parabéns! " + entry.estoque + " é produto foco. Registrado." : (entry.status === "Agendado" ? "Agendado. Depois da data, confirme se aconteceu." : "Registrado.")));
           sairDoModoEdicao_();
           limparForm_();
@@ -2240,6 +2245,7 @@
     $("form-titulo").textContent = "Registrar ação";
   }
   function entrarNoModoEdicao_(e){
+    window.__origemPendente = "";
     editando = e;
     limparForm_();
     $("f-data").value = e.data || todayISO();
@@ -2320,7 +2326,39 @@
       b.disabled = true;
       return col.remove(id).then(feito("Registro excluído.")).catch(erro);
     }
-    if (acao === "aconteceu") return col.update(id, { status: "Realizado" }).then(feito("Confirmado.")).catch(erro);
+    if (acao === "aconteceu"){
+      var TIPOS_GEROU = { "Visitas - Visita":1, "Visitas - Retorno":1, "Treinamento - Em Stand":1,
+        "Treinamento - Plantão no stand":1, "Treinamento - Apresentação de produto no stand":1,
+        "Treinamento - Em Imobiliária":1, "Treinamento - Apresentação de produto na imobiliária":1 };
+      return col.update(id, { status: "Realizado" }).then(function(){
+        toast("Confirmado.");
+        if (!e || !TIPOS_GEROU[e.tipo] || !me || me.papel !== "gerente") return;
+        var w = b.parentNode;
+        if (!w || w.querySelector(".gerou-box")) return;
+        var bx = document.createElement("div"); bx.className = "perda-box gerou-box";
+        bx.innerHTML = '<strong>Gerou proposta?</strong> ' +
+          '<button type="button" class="btn btn-sm gerou-sim">Sim</button> ' +
+          '<button type="button" class="btn btn-sm gerou-nao">Não</button>';
+        w.appendChild(bx);
+        bx.querySelector(".gerou-nao").addEventListener("click", function(){ bx.remove(); });
+        bx.querySelector(".gerou-sim").addEventListener("click", function(){
+          bx.remove();
+          if (editando) sairDoModoEdicao_();
+          limparForm_();
+          var aba = document.querySelector('#view-gerente > .tabs .tab[data-tab="g-novo"]');
+          if (aba) aba.click();
+          $("f-data").value = todayISO();
+          $("f-tipo").value = "Venda - Proposta";
+          $("f-tipo").dispatchEvent(new Event("change"));
+          $("f-estoque").value = e.estoque || "";
+          $("f-primeira").value = e.primeiraOuRecorrente || "";
+          $("f-parceiro").value = e.parceiro || "";
+          window.__origemPendente = e.criadoEm;
+          window.scrollTo(0, 0);
+          toast("Complete unidade, valor, próxima ação e data.");
+        });
+      }).catch(erro);
+    }
     if (acao === "naoaconteceu") return col.update(id, { status: "Cancelado" }).then(feito("Marcado como não aconteceu.")).catch(erro);
     if (acao === "reabrir") return col.update(id, { status: "Em negociação", motivo: "" }).then(feito("Proposta reaberta.")).catch(erro);
     if (acao === "perdida"){

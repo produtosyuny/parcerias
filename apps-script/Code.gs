@@ -49,6 +49,7 @@ var COL_PROX = 21; // U = próxima ação da proposta
 var COL_ACOMP = 22; // V = data de acompanhamento (yyyy-mm-dd)
 var CAB_PROX = ["Próxima ação", "Data acompanhamento"];
 var COL_ATRASO = 23; // W = atrasoDesde: primeiro vencimento do acompanhamento; remarcar não limpa
+var COL_ORIGEM = 24; // X = atividade de origem (criadoEm), só criação, só proposta
 var VALIDACOES_GP = { ok: 1, acompanhou: 1, sozinho: 1, naoteve: 1 };
 var TIPOS_VALIDOS = {
   "Visitas - Visita": 1, "Visitas - Retorno": 1,
@@ -310,6 +311,8 @@ function abaRegistro_() {
   if (sh.getRange(1, COL_PROX, 1, 2).getValues()[0].join("") === "") sh.getRange(1, COL_PROX, 1, 2).setValues([CAB_PROX]);
   if (sh.getMaxColumns() < COL_ATRASO) sh.insertColumnsAfter(sh.getMaxColumns(), COL_ATRASO - sh.getMaxColumns());
   if (sh.getRange(1, COL_ATRASO).getValue() === "") sh.getRange(1, COL_ATRASO).setValue("Atraso desde");
+  if (sh.getMaxColumns() < COL_ORIGEM) sh.insertColumnsAfter(sh.getMaxColumns(), COL_ORIGEM - sh.getMaxColumns());
+  if (sh.getRange(1, COL_ORIGEM).getValue() === "") sh.getRange(1, COL_ORIGEM).setValue("Atividade de origem");
   return sh;
 }
 function proximaLinhaVazia_(sh) {
@@ -447,6 +450,11 @@ function addEntry_(gerenteId, entry) {
     }
     var prox = null;
     if (entry.tipo === "Venda - Proposta" && entry.status !== "Perdida") prox = validarProximaAcao_(entry.proximaAcao, entry.dataAcomp);
+    if (entry.atividadeOrigem) {
+      if (entry.tipo !== "Venda - Proposta") throw new Error("Atividade de origem só em proposta.");
+      if (acharLinhaRegistro_(sh, gerenteId, entry.atividadeOrigem) === -1)
+        throw new Error("Atividade de origem não encontrada.");
+    }
     var row = proximaLinhaVazia_(sh);
     var rng = sh.getRange(row, 1, 1, REGISTRO_LAST_COL);
     rng.setValues([[
@@ -460,6 +468,7 @@ function addEntry_(gerenteId, entry) {
     // unidade "0101" continua texto, não vira 101
     sh.getRange(row, 15).setNumberFormat("@");
     if (prox) sh.getRange(row, COL_PROX, 1, 2).setValues([[textoSeguro_(prox.proximaAcao, 120), prox.dataAcomp]]);
+    if (entry.atividadeOrigem) sh.getRange(row, COL_ORIGEM).setValue(textoSeguro_(entry.atividadeOrigem, 120));
     return { ok: true, id: id };
   } finally { lock.releaseLock(); }
 }
@@ -552,7 +561,7 @@ function listEntries_(gerenteId, comGP) {
   var sh = abaRegistro_();
   var last = sh.getLastRow();
   if (last < 2) return [];
-  var rows = sh.getRange(2, 1, last - 1, COL_ATRASO).getValues();
+  var rows = sh.getRange(2, 1, last - 1, COL_ORIGEM).getValues();
   var tz = ss_().getSpreadsheetTimeZone();
   var out = [];
   rows.forEach(function (r) {
@@ -577,6 +586,7 @@ function listEntries_(gerenteId, comGP) {
     var hojeISO = Utilities.formatDate(new Date(), tz, "yyyy-MM-dd");
     if (atrasoW) e.atrasoDesde = atrasoW;
     else if (e.dataAcomp && e.dataAcomp < hojeISO) e.atrasoDesde = e.dataAcomp;
+    if (r[23]) e.atividadeOrigem = String(r[23]);
     if (comGP && r[16]) { e.gpValidacao = String(r[16]); e.gpObs = String(r[17] || ""); e.gpQuem = String(r[18] || ""); }
     out.push(e);
   });
