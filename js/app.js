@@ -2409,13 +2409,14 @@
     var desde = e.atrasoDesde || (e.dataAcomp && e.dataAcomp < hojeISO_() ? e.dataAcomp : "");
     return desde ? Math.max(0, diasEntre_(desde, hojeISO_())) : 0;
   }
+  var INICIO_GP = "2026-11-29"; // validação do GP existe desde a v2.1; relógio não conta antes
   function pendenciasGP_(){
     var mapa = produtosComGP_(), hoje = hojeISO_(), porGP = {};
     todosRegistros_().forEach(function(x){
       var e = x.e;
       if (!e.data || e.data >= hoje || e.status === "Cancelado" || e.gpValidacao) return;
       if (!gpCobre_(e, mapa)) return;
-      var dias = diasEntre_(e.data, hoje);
+      var dias = diasEntre_(e.data > INICIO_GP ? e.data : INICIO_GP, hoje);
       (mapa[normProd_(e.estoque)] || ["GP"]).forEach(function(nome){
         if (!porGP[nome]) porGP[nome] = { nome: nome, lista: [] };
         porGP[nome].lista.push({ x: x, dias: dias });
